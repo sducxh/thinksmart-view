@@ -82,6 +82,12 @@ else
 fi
 
 # 5. 核心系统服务与硬件增强组件检查
+if systemctl is-active --quiet avahi-daemon.service; then
+  pass "AirPlay DNS-SD 服务运行中: avahi-daemon.service"
+else
+  fail "avahi-daemon.service 未运行；uxplay 会反复退出并可能抢占麦克风音频"
+fi
+
 for svc in thinksmart-home.service thinksmart-qqmusic.service thinksmart-monitor.service thinksmart-intercom.service thinksmart-study.service thinksmart-kiosk.service thinksmart-usb-host.service; do
   if systemctl is-active --quiet "$svc"; then
     pass "系统服务运行中: $svc"

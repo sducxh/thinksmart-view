@@ -312,6 +312,27 @@ ASoC error (-22)
 - 钟声先播放，再排队语音。
 - 不调用大模型，不写聊天历史。
 
+### 11. Avahi 被 mask 导致 AirPlay 重试并破坏麦克风音频
+
+设备镜像可能把以下两个单元指向 `/dev/null`：
+
+- `avahi-daemon.service`
+- `avahi-daemon.socket`
+
+安装脚本过去只执行 `enable`，对 masked 服务无效且错误被忽略。随后 `thinksmart-airplay.py` 不断重启 `uxplay`，而 AirPlay 的 DNS-SD 注册持续失败。重试过程中可能抢占底层 ALSA/q6asm 资源，最终导致：
+
+- `thinksmart-mic: Device or resource busy`
+- `pipewire-pulse` 段错误重启
+- `thinksmart-client: audio is dead ... exiting to be restarted`
+- 小麦唤醒词完全失效
+
+修复分两层：
+
+- `install.sh` 同时执行 `systemctl unmask avahi-daemon.service avahi-daemon.socket`。
+- AirPlay 守护进程在实际启动 `uxplay` 前检查 Avahi 状态；如果 uxplay 仍报 DNS-SD 注册失败，则永久暂停本次服务周期内的 AirPlay 启动，避免通过重试抢占麦克风音频。
+
+如果已经出现 `q6asm-dai ... private data null` 或 `DSP returned error`，重启 AirPlay 或麦克风服务不能恢复，必须重启整台设备。
+
 ## 验证记录
 
 设备实测：

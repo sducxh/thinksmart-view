@@ -28,6 +28,18 @@ class DisplaySettingsTests(unittest.TestCase):
         apps = (device / 'home/apps.json').read_text(encoding='utf-8')
         self.assertIn('"sub": "亮度 · 时钟"', apps)
 
+    def test_airplay_waits_for_avahi_and_installer_unmasks_it(self):
+        device = pathlib.Path(__file__).resolve().parent.parent
+        airplay = (device / 'system/thinksmart-airplay.py').read_text(encoding='utf-8')
+        installer = (device / 'install.sh').read_text(encoding='utf-8')
+        diagnose = (device / 'diagnose-wake.sh').read_text(encoding='utf-8')
+        self.assertIn('def avahi_ready()', airplay)
+        self.assertIn('AirPlay paused to protect the microphone', airplay)
+        self.assertIn('dnssd_failed = True', airplay)
+        self.assertIn('AirPlay paused to protect microphone audio', airplay)
+        self.assertIn('systemctl unmask avahi-daemon.service', installer)
+        self.assertIn('avahi-daemon.service 未运行', diagnose)
+
     def test_old_display_json_gets_compatible_defaults(self):
         cfg = normalize_settings({'auto': False})
         self.assertEqual(cfg['display']['dim_veil'], 25)

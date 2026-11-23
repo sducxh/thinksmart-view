@@ -566,6 +566,17 @@ def build_cmd() -> list[str]:
     ]
 
 
+def avahi_ready() -> bool:
+    """AirPlay discovery needs Avahi; avoid launching uxplay into an audio-device retry storm."""
+    try:
+        return subprocess.run(
+            ["systemctl", "is-active", "--quiet", "avahi-daemon.service"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=2,
+        ).returncode == 0
+    except Exception:
+        return False
+
+
 def stop_proc(proc: subprocess.Popen) -> None:
     if proc.poll() is not None:
         return
@@ -601,6 +612,7 @@ def main() -> int:
     turbo_active = False
     turbo_pid = 0
     short_failures = 0
+    dnssd_failed = False
 
     def enter_mirror_turbo(uxplay_pid: int = 0) -> None:
         nonlocal turbo_active, turbo_pid
@@ -658,6 +670,15 @@ def main() -> int:
                 break
             if INTERCOM_FLAG_PATH.exists():
                 continue
+            if dnssd_failed:
+                # A single failed uxplay launch is enough. Repeating it can steal the
+                # q6asm PCM from thinksmart-mic and force a reboot to recover audio.
+                shutdown_event.wait(30)
+                continue
+            if not avahi_ready():
+                log("Avahi is unavailable; AirPlay paused to protect the microphone")
+                shutdown_event.wait(15)
+                continue
             launch_ino = wayland_inode()
             started_at = time.monotonic()
             expected_restart = False
@@ -708,6 +729,13 @@ def main() -> int:
                     if mirror_active:
                         mirror_active = False
                         exit_mirror_turbo()
+                    stop_proc(proc)
+                    break
+
+                if "No DNS-SD Server found" in line or "dnssd_register_raop failed" in line:
+                    expected_restart = True
+                    dnssd_failed = True
+                    log("DNS-SD registration failed; AirPlay paused to protect microphone audio")
                     stop_proc(proc)
                     break
 

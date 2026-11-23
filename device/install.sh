@@ -376,6 +376,7 @@ sysctl --system >/dev/null 2>&1 || true
 systemctl daemon-reload
 systemctl restart systemd-journald >/dev/null 2>&1 || true
 
+systemctl unmask avahi-daemon.service avahi-daemon.socket >/dev/null 2>&1 || true
 for infra_unit in avahi-daemon.service bluetooth.service; do
   systemctl enable "$infra_unit" >/dev/null 2>&1 || true
   systemctl restart "$infra_unit" >/dev/null 2>&1 || true
