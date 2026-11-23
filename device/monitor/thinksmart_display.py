@@ -32,7 +32,7 @@ DEFAULT_SETTINGS = {
         'style': 'minimal',
         'show_date': True,
         'show_weekday': True,
-        'show_lunar': False,
+        'show_lunar': True,
         'show_seconds': False,
         'hour24': True,
         'pixel_shift': True,

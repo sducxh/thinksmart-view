@@ -21,6 +21,7 @@ class DisplaySettingsTests(unittest.TestCase):
         self.assertIn('id="dimVeil"', settings)
         self.assertIn('id="timeModal"', settings)
         self.assertIn('id="services"', settings)
+        self.assertIn('id="showLunar"', settings)
         self.assertIn('value="flip"', settings)
         self.assertLess(settings.index('id="home"'), settings.index('id="cState"'))
         home_source = pathlib.Path(__file__).resolve().parent.parent.joinpath('home/thinksmart-home.py').read_text(encoding='utf-8')
@@ -36,8 +37,17 @@ class DisplaySettingsTests(unittest.TestCase):
         source = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/home_overlay.js').read_text(encoding='utf-8')
         self.assertIn('flip-flap', source)
         self.assertIn('@keyframes tsFlipTop', source)
-        self.assertIn('i:first-child{top:25%', source)
-        self.assertIn('i:last-child{top:75%', source)
+        self.assertIn('@keyframes tsFlipBottom', source)
+        self.assertIn('@keyframes tsFlipTopShade', source)
+        self.assertIn('i:first-child{top:33%', source)
+        self.assertIn('i:last-child{top:67%', source)
+        self.assertIn('flip-pair{display:flex;align-items:center;gap:12px}', source)
+        self.assertIn('flip-unit:before', source)
+        self.assertIn('height:2px;background:linear-gradient(180deg,#080a0d', source)
+        self.assertIn("digits['second-tens'] = ss[0]", source)
+        self.assertIn("digits['second-ones'] = ss[1]", source)
+        self.assertIn('a-date-main{font-size:36px', source)
+        self.assertIn('api/home/calendar?ym=', source)
         self.assertIn('paintFlip(', source)
 
     def test_airplay_waits_for_avahi_and_installer_unmasks_it(self):
@@ -56,6 +66,7 @@ class DisplaySettingsTests(unittest.TestCase):
         cfg = normalize_settings({'auto': False})
         self.assertEqual(cfg['display']['dim_veil'], 25)
         self.assertTrue(cfg['aod']['enabled'])
+        self.assertTrue(cfg['aod']['show_lunar'])
         self.assertEqual(cfg['aod']['max_level'], 28)
         self.assertTrue(cfg['chime']['enabled'] is False)
 
@@ -80,11 +91,12 @@ class DisplaySettingsTests(unittest.TestCase):
             snap = control.snapshot()
             self.assertEqual(snap['state'], 'aod')
             self.assertTrue(snap['settings']['aod']['enabled'])
-            body = {'display': {'dim_veil': 35}, 'aod': {'style': 'flip', 'show_seconds': True, 'max_level': 22},
+            body = {'display': {'dim_veil': 35}, 'aod': {'style': 'flip', 'show_lunar': False, 'show_seconds': True, 'max_level': 22},
                     'chime': {'enabled': True, 'start': '07:00', 'end': '21:30', 'volume': 42}}
             changed = asyncio.run(control.change_settings(body))
             self.assertEqual(changed['settings']['display']['dim_veil'], 35)
             self.assertEqual(changed['settings']['aod']['style'], 'flip')
+            self.assertFalse(changed['settings']['aod']['show_lunar'])
             self.assertEqual(changed['settings']['chime']['volume'], 42)
             self.assertTrue((root / 'mode').read_text().find('flip') >= 0)
 
