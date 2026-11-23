@@ -40,6 +40,7 @@ SLEEP_DIM_BRIGHTNESS = 1600
 MAX_BRIGHTNESS = 4095
 PROC_ROOT = Path("/proc")
 _UID = os.getuid()
+AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
 
 # PS_CONF1: PS_IT=4T, PS_DUTY=1/40, PS_PERS=2, PS_SD=0 (active)
 PS_CONF1_ENABLED = 0xCA
@@ -325,6 +326,10 @@ class ProximitySensor:
         self._above_count = 0
 
         resume_webkit_if_idle()
+        try:
+            AOD_FLAG_PATH.unlink(missing_ok=True)
+        except OSError:
+            pass
         wake_val = read_wake_brightness()
         woke = False
         try:
@@ -366,7 +371,7 @@ class ProximitySensor:
                     # Check brightness
                     brightness = self.get_brightness()
                     was_blanked = self.last_brightness is not None and self.last_brightness <= BLANK_BRIGHTNESS
-                    is_blanked = (brightness <= BLANK_BRIGHTNESS) if brightness is not None else was_blanked
+                    is_blanked = AOD_FLAG_PATH.exists() or ((brightness <= BLANK_BRIGHTNESS) if brightness is not None else was_blanked)
                     if brightness is not None and was_blanked and not is_blanked:
                         self.last_als = None
                     self.poll_als(10.0 if is_blanked else 1.0)

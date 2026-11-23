@@ -27,7 +27,8 @@
     try {
       const p = new URL(u);
       return p.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(p.hostname) && ['8091', '8092'].includes(p.port)
-        && p.pathname === '/' && !p.username && !p.password && !p.search && !p.hash;
+        && (p.pathname === '/' || (p.port === '8092' && p.pathname === '/settings'))
+        && !p.username && !p.password && !p.search && !p.hash;
     } catch (e) { return false; }
   }
   const $ = id => document.getElementById(id);
@@ -60,7 +61,7 @@
   .app{contain:layout style paint;transition:visibility 0s linear 0s}
   html.ts-homeload .app{visibility:hidden!important;pointer-events:none!important;transition:none!important}
   html.ts-xz-covered .app{visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
-  html.ts-xz-covered body>*:not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsBrightnessPanel):not(#tsBrightnessShade):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
+  html.ts-xz-covered body>*:not(#tsAod):not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsBrightnessPanel):not(#tsBrightnessShade):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
   html.ts-home #settings,html.ts-home #wifi{z-index:9200;contain:strict;transform:translate3d(0,0,0);backface-visibility:hidden;transition:opacity .115s cubic-bezier(.4,0,.2,1)!important}
   html.ts-home #wifi{z-index:9205}
   html.ts-home #settings.on,html.ts-home #wifi.on{transition:opacity .14s cubic-bezier(.22,1,.36,1)!important}
@@ -124,8 +125,78 @@
   html.ts-light #tsVoicePill[data-st="connecting"] i{background:#2b65bf}
   html.ts-light #tsVoicePill[data-st="thinking"] i{background:#a26008}
   html.ts-light #tsVoicePill[data-st="speaking"] i{background:#3b4c77}
+  #tsAod{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#000;color:#eaf2ff;visibility:hidden;opacity:0;pointer-events:none;contain:strict;transition:opacity .28s ease,visibility 0s linear .28s;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC",sans-serif}
+  #tsAod.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .35s ease,visibility 0s linear 0s}
+  #tsAod .a-clock{font-size:132px;font-weight:250;letter-spacing:-7px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
+  #tsAod.classic .a-clock{font-size:112px;font-weight:700;letter-spacing:1px}
+  #tsAod .a-date{margin-top:23px;font-size:24px;font-weight:450;letter-spacing:3px;color:#90a9c6}
+  #tsAod .a-hint{position:absolute;bottom:28px;font-size:14px;letter-spacing:2px;color:#53677f;opacity:.7}
+  #tsAod.shift0 .a-clock{transform:translate(-1px,-1px)}#tsAod.shift1 .a-clock{transform:translate(1px,-1px)}
+  #tsAod.shift2 .a-clock{transform:translate(1px,1px)}#tsAod.shift3 .a-clock{transform:translate(-1px,1px)}
+  body.aod-mode>*:not(#tsAod):not(style):not(script){visibility:hidden!important;pointer-events:none!important}
   `;
   document.head.appendChild(style);
+
+  /* ---------------- always-on display (AOD) ---------------- */
+  const aod = document.createElement('div');
+  aod.id = 'tsAod';
+  aod.innerHTML = '<div class="a-clock">--:--</div><div class="a-date"></div><div class="a-hint">轻触唤醒</div>';
+  document.body.appendChild(aod);
+  const aodClock = aod.querySelector('.a-clock'), aodDate = aod.querySelector('.a-date');
+  let aodOn = false, aodCfg = null, aodPollBusy = false, aodLastPaint = -1;
+  function paintAodClock(force = false) {
+    const now = new Date(), key = Math.floor(now.getTime() / 1000);
+    if (!force && key === aodLastPaint) return;
+    aodLastPaint = key;
+    const c = aodCfg || {};
+    let h = now.getHours();
+    const ampm = c.hour24 === false ? (h >= 12 ? ' PM' : ' AM') : '';
+    if (c.hour24 === false) h = h % 12 || 12;
+    const hh = c.hour24 === false ? String(h).padStart(2, '0') : String(h).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const text = `${hh}:${mm}${c.show_seconds ? ':' + ss : ''}${ampm}`;
+    if (aodClock.textContent !== text) aodClock.textContent = text;
+    const parts = [];
+    if (c.show_date !== false) parts.push(`${now.getMonth() + 1}月${now.getDate()}日`);
+    if (c.show_weekday !== false) parts.push(`星期${'日一二三四五六'[now.getDay()]}`);
+    const date = parts.join(' ');
+    if (aodDate.textContent !== date) aodDate.textContent = date;
+    aodDate.style.display = date ? '' : 'none';
+    aod.classList.toggle('classic', c.style === 'classic');
+    aod.classList.toggle('shift0', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 0);
+    aod.classList.toggle('shift1', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 1);
+    aod.classList.toggle('shift2', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 2);
+    aod.classList.toggle('shift3', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 3);
+  }
+  function setAod(on) {
+    if (on === aodOn) return;
+    aodOn = on;
+    aod.classList.toggle('show', on);
+    document.body.classList.toggle('aod-mode', on);
+    if (on) paintAodClock(true);
+  }
+  async function syncAod() {
+    if (aodPollBusy) return;
+    aodPollBusy = true;
+    try {
+      const r = await fetch(MON + '/api/display', {cache: 'no-store'});
+      if (r.ok) {
+        const d = await r.json();
+        aodCfg = d.settings?.aod || aodCfg;
+        setAod(!!d.aod);
+      }
+    } catch (e) {}
+    finally { aodPollBusy = false; }
+  }
+  aod.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    setAod(false);
+    fetch(MON + '/api/display/wake', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => {});
+  }, {capture: true, passive: false});
+  setInterval(syncAod, 1000);
+  setInterval(() => { if (aodOn) paintAodClock(); }, 250);
+  syncAod();
 
   /* ---------------- brightness panel (monitor header button; home tile via postMessage) ---------------- */
   let brightBtn = null, brightShade = null, brightPanel = null, brightFrame = null, homeFrameRef = null;
@@ -208,6 +279,10 @@
         brightPanel?.classList.add('ready');
         syncBrightnessVis(brightnessOpen());
       } else if (e.data?.thinksmart === 'closeBrightness') closeBrightness();
+      else if (e.data?.thinksmart === 'openDisplaySettings') {
+        closeBrightness(false);
+        openSub(MON + '/settings', 'display-settings');
+      }
     }
   });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeBrightness(); });

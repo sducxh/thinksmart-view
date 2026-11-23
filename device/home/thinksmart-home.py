@@ -59,9 +59,11 @@ except Exception:  # pragma: no cover - the page then shows the solar calendar o
     Solar = Lunar = LunarYear = LunarMonth = None
     HolidayUtil = None
 try:
-    from thinksmart_display import send_preview  # /usr/local/bin, next to this script
+    from thinksmart_display import send_preview, normalize_settings, read_settings  # /usr/local/bin, next to this script
 except Exception:  # pragma: no cover
     send_preview = None
+    normalize_settings = None
+    read_settings = None
 
 _IO_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix='home-io')
 
@@ -72,6 +74,8 @@ STATE = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/thinksmart-home'))
 CONFIG_PATH = STATE / 'config.json'
 MSG_PATH = STATE / 'messages.json'
 COUNTDOWN_PATH = STATE / 'countdowns.json'
+CHIME_STATE_PATH = STATE / 'hourly-chime.json'
+DISPLAY_CONFIG_PATH = Path(os.environ.get('DISPLAY_CONFIG_PATH', '/var/lib/thinksmart-monitor/display.json'))
 HUB_CONFIG = Path('/home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.yaml')
 MUSIC = 'http://127.0.0.1:8091/api/music'
 STUDY = 'http://127.0.0.1:8093'
@@ -103,6 +107,37 @@ AUDIO_MIRROR_FLAG = Path('/run/user/1000/uxplay-audio-active')
 
 def _media_busy() -> bool:
     return CALL_FLAG.exists() or MIRROR_FLAG.exists() or AUDIO_MIRROR_FLAG.exists()
+
+
+def _minutes_of_day(value):
+    try:
+        hour, minute = str(value).split(':', 1)
+        hour, minute = int(hour), int(minute)
+        return hour * 60 + minute if 0 <= hour <= 23 and 0 <= minute <= 59 else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _chime_allowed(now, cfg):
+    """Whether a local datetime is inside the configured report-time window."""
+    if not isinstance(cfg, dict) or cfg.get('enabled') is not True or now.isoweekday() not in (cfg.get('weekdays') or []):
+        return False
+    start, end = _minutes_of_day(cfg.get('start')), _minutes_of_day(cfg.get('end'))
+    if start is None or end is None:
+        return False
+    minute = now.hour * 60 + now.minute
+    return start <= minute < end if start <= end else (minute >= start or minute < end)
+
+
+def _display_chime_settings(path=DISPLAY_CONFIG_PATH):
+    if read_settings is not None:
+        return read_settings(path).get('chime', {})
+    try:
+        data = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError, UnicodeError):
+        data = {}
+    chime = data.get('chime') if isinstance(data, dict) else {}
+    return chime if isinstance(chime, dict) else {}
 
 
 def _read_boot_id() -> str:
@@ -1439,7 +1474,19 @@ class SpeakerClipPlayer:
             cls._chime_raw = buf.tobytes()
         return cls._chime_raw
 
-    def play_timer_chime(self, on_done=None):
+    def _chime_for_volume(self, volume=100):
+        raw = self._get_chime_raw()
+        volume = max(0, min(100, int(volume)))
+        if volume >= 100:
+            return raw
+        samples = array.array('f')
+        samples.frombytes(raw)
+        gain = volume / 100.0
+        for i, sample in enumerate(samples):
+            samples[i] = sample * gain
+        return samples.tobytes()
+
+    def play_timer_chime(self, on_done=None, volume=100):
         if CALL_FLAG.exists() or MIRROR_FLAG.exists():
             return False
         self.stop()
@@ -1451,7 +1498,7 @@ class SpeakerClipPlayer:
         def _chime():
             p_out = None
             try:
-                raw = self._get_chime_raw()
+                raw = self._chime_for_volume(volume)
                 with self.lock:
                     if self.gen != my_gen:
                         return
@@ -2988,6 +3035,43 @@ def make_app(inbox=None, countdowns=None):
             with contextlib.suppress(Exception):
                 await _post_json(sess, f'{STUDY}/api/voice/say', {'cancel_tag': 'timer_alarm'}, 1.5, {'X-TS-Internal': '1'})
 
+    async def _hourly_chime_loop():
+        """Play one local, volume-limited chime at the top of configured hours."""
+        last_state = {}
+        try:
+            raw = json.loads(CHIME_STATE_PATH.read_text(encoding='utf-8'))
+            last_state = raw if isinstance(raw, dict) else {}
+        except (OSError, ValueError, UnicodeError):
+            pass
+        last_key = str(last_state.get('last') or '')
+        while True:
+            now = dt.datetime.now(LOCAL_TZ)
+            cfg = await asyncio.to_thread(_display_chime_settings)
+            if _chime_allowed(now, cfg) and now.minute == 0 and now.second < 10:
+                key = now.strftime('%Y-%m-%d-%H')
+                if key != last_key:
+                    last_key = key
+                    with contextlib.suppress(Exception):
+                        _write_private_json(CHIME_STATE_PATH, {'last': key, 'at': now.timestamp()})
+                    if _media_busy():
+                        LOG.info('hourly chime skipped: call or mirror active')
+                    else:
+                        music_playing = False
+                        sess = app.get(SESSION)
+                        if sess is not None and not sess.closed:
+                            m_st = await _get_json(sess, f'{MUSIC}/status?lite=1', 1.2)
+                            music_playing = isinstance(m_st, dict) and bool(m_st.get('playing') or m_st.get('ambient'))
+                        policy = cfg.get('media_policy') if isinstance(cfg, dict) else 'skip'
+                        if music_playing and policy != 'duck':
+                            LOG.info('hourly chime skipped: music is playing')
+                        else:
+                            if music_playing:
+                                await _duck_home_audio(8.0)
+                            volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
+                            clip_player.play_timer_chime(on_done=_schedule_unduck_check, volume=volume)
+                            LOG.info('hourly chime played at %s volume=%s', key, volume)
+            await asyncio.sleep(0.75)
+
     def _schedule_unduck_check():
         lp = app_loop[0]
         if lp is not None and not lp.is_closed():
@@ -4393,6 +4477,17 @@ def make_app(inbox=None, countdowns=None):
             return web.json_response({'ok': False, 'text': '倒数日保存失败，请稍后再试'})
         return web.json_response({'ok': False, 'text': '不支持的倒数日操作'}, status=400)
 
+    async def post_chime_test(request):
+        if request.headers.get('X-TS-Internal') != '1':
+            raise web.HTTPForbidden()
+        if _media_busy():
+            return web.json_response({'ok': False, 'error': '通话或投屏中，暂时不能试听'}, status=409)
+        cfg = await asyncio.to_thread(_display_chime_settings)
+        volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
+        if not clip_player.play_timer_chime(volume=volume):
+            return web.json_response({'ok': False, 'error': '音频输出忙，请稍后再试'}, status=409)
+        return web.json_response({'ok': True, 'volume': volume})
+
 
     async def _keepalive_304(_req, resp):
         if resp.status == 304:
@@ -4418,12 +4513,15 @@ def make_app(inbox=None, countdowns=None):
                         await _fire_reminders()
                     await asyncio.sleep(10.0)
             remind_task = asyncio.create_task(_reminder_loop())
+        chime_task = None
+        if inbox.path == Path('/var/lib/thinksmart-home/messages.json'):
+            chime_task = asyncio.create_task(_hourly_chime_loop())
         try:
             yield
         finally:
             app_loop[0] = None
             _cancel_focus_amb()
-            for t in ([x for x in (keepalive_task, remind_task) if x is not None]
+            for t in ([x for x in (keepalive_task, remind_task, chime_task) if x is not None]
                       + list(transcribe_tasks) + list(bg_tasks) + list(desk_timer._alarm_tasks)):
                 t.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -4474,6 +4572,7 @@ def make_app(inbox=None, countdowns=None):
     app.router.add_post('/api/home/countdowns/pin', post_countdown_pin)
     app.router.add_post('/api/home/countdowns/delete', post_countdown_delete)
     app.router.add_post('/api/home/countdowns/tool', post_countdown_tool)
+    app.router.add_post('/api/home/chime/test', post_chime_test)
     async def preflight(_request):
         return web.Response(status=204)
 

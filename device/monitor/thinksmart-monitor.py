@@ -2667,9 +2667,68 @@ class Monitor:
                                       'viewer': self.viewed_recently()})
 
         display_page = _static_file('display.html', 'text/html')
+        settings_page = _static_file('settings.html', 'text/html')
 
-        async def display_state(_):
-            return web.json_response(self.display.snapshot(), headers={'Cache-Control': 'no-store'})
+        def _display_headers(request):
+            headers = {'Cache-Control': 'no-store'}
+            origin = request.headers.get('Origin')
+            if origin in _LOOPBACK_ORIGINS:
+                headers['Access-Control-Allow-Origin'] = origin
+                headers['Vary'] = 'Origin'
+            return headers
+
+        async def display_state(request):
+            return web.json_response(self.display.snapshot(), headers=_display_headers(request))
+
+        async def display_settings_state(request):
+            snap = self.display.snapshot()
+            return web.json_response({'ok': True, 'settings': snap['settings'], 'state': snap},
+                                     headers=_display_headers(request))
+
+        async def display_settings_change(request):
+            if request.content_type != 'application/json':
+                raise web.HTTPUnsupportedMediaType()
+            try:
+                body = await request.json()
+                value = await self.display.change_settings(body)
+                return web.json_response(dict(ok=True, **value), headers=_display_headers(request))
+            except (ValueError, TypeError) as exc:
+                return web.json_response({'ok': False, 'error': str(exc) or '设置无效'},
+                                         status=400, headers=_display_headers(request))
+            except (RuntimeError, OSError, aiohttp.ClientError, asyncio.TimeoutError):
+                return web.json_response({'ok': False, 'error': '设置没有保存，请重试'},
+                                         status=503, headers=_display_headers(request))
+
+        async def display_wake(request):
+            origin = request.headers.get('Origin')
+            if origin not in _LOOPBACK_ORIGINS:
+                raise web.HTTPForbidden()
+            await self.display.request_wake()
+            return web.json_response({'ok': True}, headers=_display_headers(request))
+
+        async def display_chime_test(request):
+            try:
+                req_url_host = request.url.host
+                req_host = request.host
+            except ValueError:
+                raise web.HTTPForbidden()
+            if req_url_host not in ('127.0.0.1', 'localhost') or request.headers.get('Origin') != f'{request.scheme}://{req_host}':
+                raise web.HTTPForbidden()
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=4), trust_env=False) as session:
+                    async with session.post('http://127.0.0.1:8095/api/home/chime/test',
+                                            headers={'X-TS-Internal': '1', 'Content-Type': 'application/json'},
+                                            data='{}') as response:
+                        payload = await response.json(content_type=None)
+                        return web.json_response(payload, status=response.status)
+            except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+                return web.json_response({'ok': False, 'error': '报时音频服务暂时不可用'}, status=503)
+
+        async def display_preflight(request):
+            response = web.Response(status=204, headers=_display_headers(request))
+            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS'
+            response.headers['Access-Control-Allow-Headers'] = 'Content-Type'
+            return response
 
         async def display_change(request):
             # Only the local screen/forwarded preview can write display preferences.
@@ -2724,7 +2783,14 @@ class Monitor:
         app.router.add_get('/api/voice_summary', voice_summary)
         app.router.add_get('/api/health', health)
         app.router.add_get('/display', display_page)
+        app.router.add_get('/settings', settings_page)
         app.router.add_get('/api/display', display_state)
+        app.router.add_get('/api/display/settings', display_settings_state)
+        app.router.add_post('/api/display/settings', display_settings_change)
+        app.router.add_post('/api/display/wake', display_wake)
+        app.router.add_post('/api/display/chime/test', display_chime_test)
+        app.router.add_route('OPTIONS', '/api/display', display_preflight)
+        app.router.add_route('OPTIONS', '/api/display/wake', display_preflight)
         app.router.add_post('/api/display', display_change)
         app.router.add_post('/api/display/preview', display_change)
         app.router.add_get('/assets/home_overlay.js', _static_file('home_overlay.js', 'application/javascript'))

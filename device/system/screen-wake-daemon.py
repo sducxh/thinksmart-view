@@ -39,6 +39,7 @@ SLEEP_DIM_BRIGHTNESS = 1600
 PROC_ROOT = Path('/proc')
 BACKLIGHT_SYSFS = Path('/sys/class/backlight/backlight/brightness')
 DRM_DPMS_PATH = Path('/sys/class/drm/card0-DSI-1/dpms')
+AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
 
 last_wake = None
 last_accel = None
@@ -182,6 +183,8 @@ def read_brightness():
 
 
 def screen_is_off() -> bool:
+    if AOD_FLAG_PATH.exists():
+        return True
     brightness = read_brightness()
     if brightness is not None and brightness <= BLANKED_BRIGHTNESS_MAX:
         return True
@@ -197,6 +200,10 @@ def wake_display(reason: str) -> bool:
         return False
 
     resume_webkit_if_idle()
+    try:
+        AOD_FLAG_PATH.unlink(missing_ok=True)
+    except OSError:
+        pass
     wake_val = read_wake_brightness()
     ok_bl = write_brightness(wake_val)
     if ok_bl:

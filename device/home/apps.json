@@ -67,9 +67,9 @@
     {
       "id": "brightness",
       "group": "quick",
-      "title": "亮度",
+      "title": "显示与待机",
       "icon": "sun",
-      "sub": "亮度、主题",
+      "sub": "亮度 · 常显 · 报时",
       "action": {
         "type": "brightness"
       }

@@ -23,7 +23,10 @@ import subprocess
 import json
 import statistics
 from pathlib import Path
-from thinksmart_display import MODE_PATH, PREVIEW_SOCKET, automatic_for, read_json, ambient, BrightnessPreview
+from thinksmart_display import (
+    AOD_FLAG_PATH, WAKE_REQUEST_PATH, MODE_PATH, PREVIEW_SOCKET,
+    automatic_for, normalize_settings, read_json, ambient, BrightnessPreview,
+)
 
 IDLE_TIMEOUT     = 1800     # seconds before blanking
 POLL_INTERVAL    = 0.2      # a wake word must light the screen before the chime ends
@@ -239,6 +242,25 @@ def next_brightness(current, target):
     return round(current + step)
 
 
+def aod_brightness(lux, settings):
+    """AOD follows room light but stays below its configured cap."""
+    if lux is None:
+        return manual_brightness(settings.get('max_level', 28))
+    cap = settings.get('max_level', 28)
+    level = max(0.0, min(float(cap), lux_to_level(lux) * cap / 100.0))
+    return manual_brightness(level)
+
+
+def set_aod_flag(enabled):
+    try:
+        if enabled:
+            AOD_FLAG_PATH.write_text('1\n')
+        else:
+            AOD_FLAG_PATH.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning(f'AOD state write failed: {exc}')
+
+
 class AmbientFilter:
     """Median of the last ALS_MEDIAN readings (a passing shadow or flash is ignored), then a
     log-domain average that follows brighter light quickly and darker light slowly."""
@@ -405,6 +427,9 @@ def _run_loop(fds, preview=None):
     hint_seq      = None
     mode_sig      = None
     mode_data     = {}
+    aod_settings  = normalize_settings({})['aod']
+    aod           = AOD_FLAG_PATH.exists()
+    last_aod_als  = None
     hold          = False          # a voice conversation is going: never blank
     dim           = False          # the voice client's sleep hours
     preview_level = None
@@ -419,8 +444,15 @@ def _run_loop(fds, preview=None):
     sunrise_lvl   = None
     last_flags    = None
     back          = None           # after the wake-up: a short fade back to the user's own level
+    try:
+        WAKE_REQUEST_PATH.unlink(missing_ok=True)
+    except OSError:
+        pass
 
-    if blanked and not (MIRROR_FLAG_PATH.exists() or INTERCOM_FLAG_PATH.exists()):
+    if aod:
+        blanked = False
+        set_blank_render_paused(False)
+    elif blanked and not (MIRROR_FLAG_PATH.exists() or INTERCOM_FLAG_PATH.exists()):
         set_blank_render_paused(True)
     elif not blanked:
         set_blank_render_paused(False)
@@ -438,7 +470,10 @@ def _run_loop(fds, preview=None):
     def handle_signal(sig, frame):
         logger.info("Signal -- restoring brightness and exiting")
         set_blank_render_paused(False)
-        if blanked:
+        if aod:
+            set_aod_flag(False)
+            set_brightness(awake_brightness())
+        elif blanked:
             set_brightness(awake_brightness())
         sys.exit(0)
 
@@ -448,11 +483,15 @@ def _run_loop(fds, preview=None):
     switched_to_auto = False
 
     def wake(why):
-        nonlocal blanked, last_wake, target_brightness, night_hold
+        nonlocal blanked, aod, last_input, last_wake, target_brightness, night_hold, timeout
+        last_input = time.monotonic()
+        timeout = idle_timeout
         night_hold = bool(night_view or in_night())
         logger.info(f"{why} -- restoring brightness" + (" (night: lowest)" if night_hold else ""))
         last_wake = None if switched_to_auto else time.monotonic()
         set_blank_render_paused(False)
+        set_aod_flag(False)
+        aod = False
         awake_bl = awake_brightness()
         set_brightness(awake_bl)
         target_brightness = awake_bl
@@ -464,7 +503,20 @@ def _run_loop(fds, preview=None):
         had_input = drain(fds, POLL_INTERVAL, preview)
         preview_level = preview.current() if preview is not None else None
 
+        if had_input and aod:
+            wake("Touch in AOD")
+        elif aod and not AOD_FLAG_PATH.exists():
+            wake("External AOD wake")
+        if WAKE_REQUEST_PATH.exists():
+            try:
+                WAKE_REQUEST_PATH.unlink()
+            except OSError:
+                pass
+            if aod or blanked:
+                wake("AOD wake request")
+
         mode_sig, mode_data = read_mode(mode_sig, mode_data)
+        aod_settings = normalize_settings(mode_data)['aod']
         hint_mtime, hint = read_hint(hint_mtime)
         if hint is not None:
             b = hint.get("brightness", 100)
@@ -497,7 +549,7 @@ def _run_loop(fds, preview=None):
                 timeout = (idle_timeout if hold or not idle_timeout or isinstance(after, bool)
                            or not isinstance(after, int) or after <= 0 else after)
                 logger.info(f"Voice client: hold={hold} timeout={timeout}s")
-                if blanked:
+                if blanked or aod:
                     wake("Voice client")
 
         # The separate brightness panel can change mode without touching voice hints.
@@ -606,12 +658,12 @@ def _run_loop(fds, preview=None):
             last_input = now
             timeout    = idle_timeout
             idle_secs = 0
-            if blanked:
+            if blanked or aod:
                 wake("AirPlay/Intercom Active")
                 brightness = target_brightness
                 now = time.monotonic()
 
-        if not blanked and not hold and not overlay_active and brightness is not None and brightness <= BLANK_BRIGHTNESS:
+        if not blanked and not aod and not hold and not overlay_active and brightness is not None and brightness <= BLANK_BRIGHTNESS:
             logger.info("Screen blanked externally -- pausing renderer")
             blanked = True
             set_blank_render_paused(True)
@@ -621,7 +673,29 @@ def _run_loop(fds, preview=None):
                 last_render_check = now
                 set_blank_render_paused(True)
 
-        if not blanked:
+        if not blanked and aod:
+            if not aod_settings.get("enabled", True):
+                logger.info("AOD disabled -- switching to blank")
+                set_aod_flag(False)
+                aod = False
+                if set_brightness(BLANK_BRIGHTNESS):
+                    blanked = True
+                    set_blank_render_paused(True)
+            elif last_aod_als is None or now - last_aod_als >= ALS_INTERVAL:
+                last_aod_als = now
+                lux = read_als()
+                if lux is not None:
+                    smooth = als_filter.add(lux, now)
+                    new_target = aod_brightness(smooth, aod_settings)
+                    current = brightness if brightness is not None else target_brightness
+                    stepped = next_brightness(current, new_target)
+                    if stepped != current:
+                        set_brightness(stepped)
+                        target_brightness = stepped
+                        logger.info(f"AOD ALS: {lux:.2f} lux (smoothed {smooth:.2f}) "
+                                    f"-> {aod_settings.get('max_level', 28)}% cap (target {new_target}, now {stepped})")
+
+        if not blanked and not aod:
             # ALS auto-brightness while screen is on (not in the sleep hours or at the user's level)
             if (not dim and manual is None and sunrise is None and not night_view
                     and (last_als is None or now - last_als >= ALS_INTERVAL) and (last_wake is None or now - last_wake >= ALS_WAKE_COOL)):
@@ -650,13 +724,24 @@ def _run_loop(fds, preview=None):
                         write_user_brightness(current)
                         last_written_ub = current
 
-            # Blank on idle (never during a voice conversation, AirPlay mirroring, Intercom call, or screen-off off)
+            # Enter AOD or a true blank on idle. AOD deliberately keeps WebKit running so the clock updates.
             if not hold and not overlay_active and idle_timeout and idle_secs >= timeout:
-                logger.info(f"Idle for {idle_secs:.1f}s -- blanking screen")
-                if set_brightness(BLANK_BRIGHTNESS):
-                    logger.info("Screen blanked")
-                    blanked = True
-                    set_blank_render_paused(True)
+                if aod_settings.get("enabled", True):
+                    target = aod_brightness(read_als(), aod_settings)
+                    logger.info(f"Idle for {idle_secs:.1f}s -- entering AOD ({target})")
+                    set_aod_flag(True)
+                    aod = True
+                    blanked = False
+                    last_aod_als = now
+                    set_blank_render_paused(False)
+                    set_brightness(target)
+                    target_brightness = target
+                else:
+                    logger.info(f"Idle for {idle_secs:.1f}s -- blanking screen")
+                    if set_brightness(BLANK_BRIGHTNESS):
+                        logger.info("Screen blanked")
+                        blanked = True
+                        set_blank_render_paused(True)
 
 
 def run():

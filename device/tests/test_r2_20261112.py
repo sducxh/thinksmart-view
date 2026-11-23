@@ -468,6 +468,7 @@ def blanker(hint='{"brightness":100,"idle":1800}', mode='{"auto": true, "anchor"
     m.USER_BRIGHTNESS_PATH = d / 'ub'
     m.USER_BRIGHTNESS_PATH.write_text(stored + '\n')
     m.NIGHT_VIEW_PATH, m.SUNRISE_PATH = d / 'night-view', d / 'sunrise.json'
+    m.AOD_FLAG_PATH, m.WAKE_REQUEST_PATH = d / 'aod', d / 'wake-request'
     m.NIGHT_TEST = True
     m.read_als = lambda: None
     return m
@@ -523,6 +524,25 @@ def sunrise_file(m, start):
 
 
 class BlankerR2Tests(unittest.TestCase):
+    def test_idle_enters_aod_without_blanking_and_touch_wakes(self):
+        m = blanker(hint='{"brightness":0,"idle":30}', mode='{"auto": false}')
+        script = [IDLE] * 32 + [TOUCH, IDLE]
+        w = drive(m, script, 3000, [at(2026, 11, 23, 14, 20)])
+        self.assertIn(m.manual_brightness(28), w)
+        self.assertNotIn(m.BLANK_BRIGHTNESS, w[:32])
+        self.assertFalse(m.AOD_FLAG_PATH.exists())
+        self.assertEqual(w[-1], 1400)
+
+    def test_aod_wake_request_resets_idle_timer(self):
+        m = blanker(hint='{"brightness":0,"idle":30}', mode='{"auto": false}')
+
+        def request(m_, bl):
+            m_.WAKE_REQUEST_PATH.write_text('{}')
+            return False
+
+        drive(m, [IDLE] * 32 + [request] + [IDLE] * 5, 3000, [at(2026, 11, 23, 14, 20)])
+        self.assertFalse(m.AOD_FLAG_PATH.exists())
+
     def test_lit_in_the_night_is_lowest(self):
         m = blanker()
         self.assertTrue(m.in_night(at(2026, 11, 13, 1, 0)))

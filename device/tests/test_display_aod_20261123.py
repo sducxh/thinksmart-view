@@ -1,0 +1,58 @@
+import asyncio
+import json
+import pathlib
+import tempfile
+import unittest
+
+from thinksmart_display import DisplayControl, normalize_settings
+
+
+class DisplaySettingsTests(unittest.TestCase):
+    def test_old_display_json_gets_compatible_defaults(self):
+        cfg = normalize_settings({'auto': False})
+        self.assertTrue(cfg['aod']['enabled'])
+        self.assertEqual(cfg['aod']['max_level'], 28)
+        self.assertTrue(cfg['chime']['enabled'] is False)
+
+    def test_strict_validation_rejects_bad_values(self):
+        with self.assertRaises(ValueError):
+            normalize_settings({'aod': {'max_level': 101}}, strict=True)
+        with self.assertRaises(ValueError):
+            normalize_settings({'chime': {'start': '25:00'}}, strict=True)
+        with self.assertRaises(ValueError):
+            normalize_settings({'chime': {'weekdays': []}}, strict=True)
+
+    def test_settings_round_trip_and_aod_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            (root / 'mode').write_text(json.dumps({'auto': True, 'anchor': 50}), encoding='utf-8')
+            (root / 'hint').write_text(json.dumps({'brightness': 50, 'idle': 180}), encoding='utf-8')
+            (root / 'backlight').write_text('2000\n', encoding='utf-8')
+            control = DisplayControl(mode=root / 'mode', hint=root / 'hint', als=root / 'als',
+                                     backlight=root / 'backlight', aod=root / 'aod',
+                                     wake_request=root / 'wake')
+            (root / 'aod').write_text('1\n', encoding='utf-8')
+            snap = control.snapshot()
+            self.assertEqual(snap['state'], 'aod')
+            self.assertTrue(snap['settings']['aod']['enabled'])
+            body = {'aod': {'style': 'classic', 'show_seconds': True, 'max_level': 22},
+                    'chime': {'enabled': True, 'start': '07:00', 'end': '21:30', 'volume': 42}}
+            changed = asyncio.run(control.change_settings(body))
+            self.assertEqual(changed['settings']['aod']['style'], 'classic')
+            self.assertEqual(changed['settings']['chime']['volume'], 42)
+            self.assertTrue((root / 'mode').read_text().find('classic') >= 0)
+
+    def test_wake_request_is_created(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = pathlib.Path(td)
+            async def scenario():
+                control = DisplayControl(mode=root / 'mode', hint=root / 'hint', als=root / 'als',
+                                         backlight=root / 'backlight', aod=root / 'aod',
+                                         wake_request=root / 'wake')
+                await control.request_wake()
+            asyncio.run(scenario())
+            self.assertTrue((root / 'wake').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

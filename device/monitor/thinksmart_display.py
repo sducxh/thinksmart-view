@@ -1,8 +1,10 @@
 """Shared display preferences; the existing blanker remains the sole backlight owner."""
 import asyncio
+import copy
 import json
 import math
 import os
+import re
 import socket
 import stat
 import threading
@@ -15,11 +17,117 @@ ALS_PATH = Path('/run/user/1000/thinksmart-als.json')
 BACKLIGHT_PATH = Path('/sys/class/backlight/backlight/brightness')
 MINIMUM, MAXIMUM = 1400, 4095
 PREVIEW_SOCKET = Path('/run/user/1000/thinksmart-display.sock')
+AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
+# The monitor service has a read-only /run; its StateDirectory is writable and
+# idle-blanker reads this same file as the user ubuntu.
+WAKE_REQUEST_PATH = MODE_PATH.parent / 'wake-request'
 PREVIEW_TTL = 2.0
+
+DEFAULT_SETTINGS = {
+    'aod': {
+        'enabled': True,
+        'style': 'minimal',
+        'show_date': True,
+        'show_weekday': True,
+        'show_lunar': False,
+        'show_seconds': False,
+        'hour24': True,
+        'pixel_shift': True,
+        'max_level': 28,
+    },
+    'chime': {
+        'enabled': False,
+        'start': '08:00',
+        'end': '22:00',
+        'weekdays': [1, 2, 3, 4, 5, 6, 7],
+        'volume': 35,
+        'mode': 'chime',
+        'media_policy': 'skip',
+    },
+}
+
+_HHMM_RE = re.compile(r'^(?:[01]\d|2[0-3]):[0-5]\d$')
 
 
 def valid_level(level):
     return type(level) is int and 0 <= level <= 100
+
+
+def _bool(value, default):
+    return value if type(value) is bool else default
+
+
+def _int(value, default, low, high):
+    return value if type(value) is int and low <= value <= high else default
+
+
+def normalize_settings(raw, strict=False):
+    """Validate persisted display settings while remaining compatible with old display.json files."""
+    if not isinstance(raw, dict):
+        if strict:
+            raise ValueError('配置格式不正确')
+        raw = {}
+    out = copy.deepcopy(DEFAULT_SETTINGS)
+    aod = raw.get('aod') if isinstance(raw.get('aod'), dict) else {}
+    chime = raw.get('chime') if isinstance(raw.get('chime'), dict) else {}
+
+    if 'enabled' in aod:
+        if strict and type(aod['enabled']) is not bool:
+            raise ValueError('常显开关格式不正确')
+        out['aod']['enabled'] = _bool(aod['enabled'], out['aod']['enabled'])
+    if 'style' in aod:
+        if strict and aod['style'] not in ('minimal', 'classic'):
+            raise ValueError('常显样式不正确')
+        if aod['style'] in ('minimal', 'classic'):
+            out['aod']['style'] = aod['style']
+    for key in ('show_date', 'show_weekday', 'show_lunar', 'show_seconds', 'hour24', 'pixel_shift'):
+        if key in aod:
+            if strict and type(aod[key]) is not bool:
+                raise ValueError(f'{key} 需要布尔值')
+            out['aod'][key] = _bool(aod[key], out['aod'][key])
+    if 'max_level' in aod:
+        if strict and (type(aod['max_level']) is not int or not 0 <= aod['max_level'] <= 100):
+            raise ValueError('常显最高亮度需为 0 到 100')
+        out['aod']['max_level'] = _int(aod['max_level'], out['aod']['max_level'], 0, 100)
+
+    if 'enabled' in chime:
+        if strict and type(chime['enabled']) is not bool:
+            raise ValueError('报时开关格式不正确')
+        out['chime']['enabled'] = _bool(chime['enabled'], out['chime']['enabled'])
+    for key in ('start', 'end'):
+        if key in chime:
+            if strict and (not isinstance(chime[key], str) or not _HHMM_RE.fullmatch(chime[key])):
+                raise ValueError('报时时间需使用 HH:MM')
+            if isinstance(chime[key], str) and _HHMM_RE.fullmatch(chime[key]):
+                out['chime'][key] = chime[key]
+    if 'weekdays' in chime:
+        days = chime['weekdays']
+        if strict and (not isinstance(days, list) or not days
+                       or any(type(day) is not int or not 1 <= day <= 7 for day in days)):
+            raise ValueError('报时星期格式不正确')
+        if isinstance(days, list):
+            clean = sorted(set(day for day in days if type(day) is int and 1 <= day <= 7))
+            if clean:
+                out['chime']['weekdays'] = clean
+    if 'volume' in chime:
+        if strict and (type(chime['volume']) is not int or not 0 <= chime['volume'] <= 100):
+            raise ValueError('报时音量需为 0 到 100')
+        out['chime']['volume'] = _int(chime['volume'], out['chime']['volume'], 0, 100)
+    if 'mode' in chime:
+        if strict and chime['mode'] not in ('chime', 'voice'):
+            raise ValueError('报时方式不正确')
+        if chime['mode'] in ('chime', 'voice'):
+            out['chime']['mode'] = chime['mode']
+    if 'media_policy' in chime:
+        if strict and chime['media_policy'] not in ('skip', 'duck'):
+            raise ValueError('媒体播放策略不正确')
+        if chime['media_policy'] in ('skip', 'duck'):
+            out['chime']['media_policy'] = chime['media_policy']
+    return out
+
+
+def read_settings(path=MODE_PATH):
+    return normalize_settings(read_json(path))
 
 
 def send_preview(body, path=PREVIEW_SOCKET):
@@ -114,10 +222,13 @@ def ambient(path=ALS_PATH):
 
 class DisplayControl:
     def __init__(self, mode=MODE_PATH, hint=HINT_PATH, als=ALS_PATH,
-                 backlight=BACKLIGHT_PATH, core_url='http://127.0.0.1:8090', preview_socket=PREVIEW_SOCKET):
+                 backlight=BACKLIGHT_PATH, core_url='http://127.0.0.1:8090', preview_socket=PREVIEW_SOCKET,
+                 aod=AOD_FLAG_PATH, wake_request=WAKE_REQUEST_PATH):
         self.mode, self.hint, self.als, self.backlight = map(Path, (mode, hint, als, backlight))
         self.core_url = core_url
         self.preview_socket = Path(preview_socket)
+        self.aod = Path(aod)
+        self.wake_request = Path(wake_request)
         self.lock = asyncio.Lock()
 
     def snapshot(self):
@@ -130,10 +241,19 @@ class DisplayControl:
         except (OSError, ValueError):
             raw, level = None, fallback
         lux = ambient(self.als)
+        aod = self.aod.exists()
+        if aod:
+            state = 'aod'
+        elif raw is None or raw > 10:
+            state = 'active'
+        else:
+            state = 'off'
         return {'auto': automatic_for(hint, mode), 'level': level,
                 'lux': round(lux, 2) if lux is not None else None,
                 'sensor_ok': lux is not None, 'dimmed': bool(hint.get('dim')),
-                'screen_off': not (type(hint.get('idle')) is int and hint.get('idle') == 0), 'screen_on': raw is not None and raw > 10}
+                'screen_off': not (type(hint.get('idle')) is int and hint.get('idle') == 0),
+                'screen_on': raw is not None and raw > 10, 'state': state, 'aod': aod,
+                'settings': normalize_settings(mode)}
 
     def save(self, mode):
         self.mode.parent.mkdir(parents=True, exist_ok=True)
@@ -173,7 +293,7 @@ class DisplayControl:
                     b = hint.get('brightness', 100)
                     if type(b) not in (int, float) or not math.isfinite(b) or not 0 <= b <= 100:
                         raise ValueError('暂时无法读取屏幕设置')
-                    self.save({'auto': True, 'anchor': b})
+                    self._update_mode({'auto': True, 'anchor': b})
                     self.clear_preview()
                 else:
                     # Freeze the current automatic level when switching to manual.
@@ -215,5 +335,40 @@ class DisplayControl:
                     raise RuntimeError('亮度没有保存，请重试') from exc
                 if response.status != 200 or not isinstance(result, dict) or result.get('ok') is not True:
                     raise RuntimeError('亮度没有保存，请重试')
-        self.save({'auto': False})
+        self._update_mode({'auto': False})
         self.clear_preview()
+
+    def _update_mode(self, values):
+        mode = read_json(self.mode)
+        mode.update(values)
+        self.save(mode)
+
+    async def change_settings(self, body):
+        if not isinstance(body, dict):
+            raise ValueError('配置格式不正确')
+        unknown = set(body) - {'aod', 'chime'}
+        if unknown:
+            raise ValueError('包含未知设置')
+        async with self.lock:
+            current = read_json(self.mode)
+            proposed = copy.deepcopy(current)
+            for section in ('aod', 'chime'):
+                incoming = body.get(section)
+                if incoming is None:
+                    continue
+                if not isinstance(incoming, dict):
+                    raise ValueError('配置分区格式不正确')
+                current_section = proposed.get(section)
+                merged = dict(current_section) if isinstance(current_section, dict) else {}
+                merged.update(incoming)
+                proposed[section] = merged
+            normal = normalize_settings(proposed, strict=True)
+            proposed['aod'] = normal['aod']
+            proposed['chime'] = normal['chime']
+            self.save(proposed)
+        return self.snapshot()
+
+    async def request_wake(self):
+        async with self.lock:
+            self.wake_request.write_text(json.dumps({'at': time.time()}))
+        return {'ok': True}

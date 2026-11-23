@@ -87,7 +87,9 @@ REQUIRED_PKGS=(
 )
 MISSING_PKGS=()
 for pkg in "${REQUIRED_PKGS[@]}"; do
-  if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q '^install ok installed$'; then
+  # Status can include extra flags such as "hold ok installed"; ${db:Status-Status}
+  # reports the effective package state and avoids trying to break held packages.
+  if [ "$(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null)" != "installed" ]; then
     MISSING_PKGS+=("$pkg")
   fi
 done
@@ -212,6 +214,7 @@ install -D -m 0644 "$DEV_DIR/qqmusic/kiosk_overlay.js" /usr/local/share/thinksma
 
 install -D -m 0644 "$DEV_DIR/monitor/index.html" /usr/local/share/thinksmart-monitor/index.html
 install -D -m 0644 "$DEV_DIR/monitor/display.html" /usr/local/share/thinksmart-monitor/display.html
+install -D -m 0644 "$DEV_DIR/monitor/settings.html" /usr/local/share/thinksmart-monitor/settings.html
 install -D -m 0644 "$DEV_DIR/monitor/home_overlay.js" /usr/local/share/thinksmart-monitor/home_overlay.js
 install -D -m 0644 "$DEV_DIR/monitor/servers.example.json" /usr/local/share/thinksmart-monitor/servers.example.json
 install -D -m 0644 "$DEV_DIR/monitor/traffic.example.json" /usr/local/share/thinksmart-monitor/traffic.example.json
