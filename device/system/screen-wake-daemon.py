@@ -23,6 +23,7 @@ WAKE_COOLDOWN_SECONDS = 2.0
 # idle-blanker blanks to 10; anything at or below this counts as a blanked screen
 BLANKED_BRIGHTNESS_MAX = 10
 MAX_BRIGHTNESS = 4095
+MIN_BRIGHTNESS = 1250
 MIRROR_FLAG_PATH = Path('/run/user/1000/uxplay-mirroring-active')
 INTERCOM_FLAG_PATH = Path('/run/user/1000/intercom-call-active')
 USER_BRIGHTNESS_PATH = Path('/run/user/1000/user_brightness')
@@ -31,7 +32,7 @@ HINT_PATH = Path('/run/user/1000/thinksmart-screen.json')
 MODE_PATH = Path('/var/lib/thinksmart-monitor/display.json')
 _DEFAULT_RUNTIME_DIR = Path('/run/user/1000')
 NIGHT_FROM, NIGHT_TO = (0, 0), (6, 30)
-NIGHT_LEVEL = 1400
+NIGHT_LEVEL = MIN_BRIGHTNESS
 NIGHT_VIEW_PATH = Path('/run/user/1000/thinksmart-night-view')
 SUNRISE_PATH = Path('/run/user/1000/thinksmart-sunrise.json')
 NIGHT_TEST = False
@@ -101,7 +102,7 @@ def read_wake_brightness(now=None) -> int:
     is_auto = mode.get('auto') is True and type(anchor) in (int, float) and anchor == anchor_b
     val = None
     if not is_auto and valid_b:
-        val = 1400 + round((MAX_BRIGHTNESS - 1400) * max(0, min(100, b)) / 100)
+        val = MIN_BRIGHTNESS + round((MAX_BRIGHTNESS - MIN_BRIGHTNESS) * max(0, min(100, b)) / 100)
     if val is None:
         for p in (USER_BRIGHTNESS_PATH, LEGACY_USER_BRIGHTNESS_PATH):
             try:

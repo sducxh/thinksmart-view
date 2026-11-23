@@ -18,6 +18,7 @@ class DisplaySettingsTests(unittest.TestCase):
         self.assertIn('id="chimeStartHour"', settings)
         self.assertIn('id="chimeStartMinute"', settings)
         self.assertIn('id="chimeMode"', settings)
+        self.assertIn('id="dimVeil"', settings)
         self.assertLess(settings.index('id="home"'), settings.index('id="cState"'))
         home_source = pathlib.Path(__file__).resolve().parent.parent.joinpath('home/thinksmart-home.py').read_text(encoding='utf-8')
         self.assertIn("f'现在时间 {now.hour}点整'", home_source)
@@ -29,6 +30,7 @@ class DisplaySettingsTests(unittest.TestCase):
 
     def test_old_display_json_gets_compatible_defaults(self):
         cfg = normalize_settings({'auto': False})
+        self.assertEqual(cfg['display']['dim_veil'], 25)
         self.assertTrue(cfg['aod']['enabled'])
         self.assertEqual(cfg['aod']['max_level'], 28)
         self.assertTrue(cfg['chime']['enabled'] is False)
@@ -54,9 +56,10 @@ class DisplaySettingsTests(unittest.TestCase):
             snap = control.snapshot()
             self.assertEqual(snap['state'], 'aod')
             self.assertTrue(snap['settings']['aod']['enabled'])
-            body = {'aod': {'style': 'classic', 'show_seconds': True, 'max_level': 22},
+            body = {'display': {'dim_veil': 35}, 'aod': {'style': 'classic', 'show_seconds': True, 'max_level': 22},
                     'chime': {'enabled': True, 'start': '07:00', 'end': '21:30', 'volume': 42}}
             changed = asyncio.run(control.change_settings(body))
+            self.assertEqual(changed['settings']['display']['dim_veil'], 35)
             self.assertEqual(changed['settings']['aod']['style'], 'classic')
             self.assertEqual(changed['settings']['chime']['volume'], 42)
             self.assertTrue((root / 'mode').read_text().find('classic') >= 0)

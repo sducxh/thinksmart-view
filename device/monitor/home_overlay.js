@@ -61,7 +61,7 @@
   .app{contain:layout style paint;transition:visibility 0s linear 0s}
   html.ts-homeload .app{visibility:hidden!important;pointer-events:none!important;transition:none!important}
   html.ts-xz-covered .app{visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
-  html.ts-xz-covered body>*:not(#tsAod):not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsBrightnessPanel):not(#tsBrightnessShade):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
+  html.ts-xz-covered body>*:not(#tsDimVeil):not(#tsAod):not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsBrightnessPanel):not(#tsBrightnessShade):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
   html.ts-home #settings,html.ts-home #wifi{z-index:9200;contain:strict;transform:translate3d(0,0,0);backface-visibility:hidden;transition:opacity .115s cubic-bezier(.4,0,.2,1)!important}
   html.ts-home #wifi{z-index:9205}
   html.ts-home #settings.on,html.ts-home #wifi.on{transition:opacity .14s cubic-bezier(.22,1,.36,1)!important}
@@ -133,7 +133,9 @@
   #tsAod .a-hint{position:absolute;bottom:28px;font-size:14px;letter-spacing:2px;color:#53677f;opacity:.7}
   #tsAod.shift0 .a-clock{transform:translate(-1px,-1px)}#tsAod.shift1 .a-clock{transform:translate(1px,-1px)}
   #tsAod.shift2 .a-clock{transform:translate(1px,1px)}#tsAod.shift3 .a-clock{transform:translate(-1px,1px)}
-  body.aod-mode>*:not(#tsAod):not(style):not(script){visibility:hidden!important;pointer-events:none!important}
+  #tsDimVeil{position:fixed;inset:0;z-index:12500;background:#000;opacity:0;visibility:hidden;pointer-events:none;contain:strict;transition:opacity .22s ease,visibility 0s linear .22s}
+  #tsDimVeil.show{visibility:visible;transition:opacity .22s ease,visibility 0s linear 0s}
+  body.aod-mode>*:not(#tsDimVeil):not(#tsAod):not(style):not(script){visibility:hidden!important;pointer-events:none!important}
   `;
   document.head.appendChild(style);
 
@@ -142,6 +144,9 @@
   aod.id = 'tsAod';
   aod.innerHTML = '<div class="a-clock">--:--</div><div class="a-date"></div><div class="a-hint">轻触唤醒</div>';
   document.body.appendChild(aod);
+  const dimVeil = document.createElement('div');
+  dimVeil.id = 'tsDimVeil';
+  document.body.appendChild(dimVeil);
   const aodClock = aod.querySelector('.a-clock'), aodDate = aod.querySelector('.a-date');
   let aodOn = false, aodCfg = null, aodPollBusy = false, aodLastPaint = -1;
   function paintAodClock(force = false) {
@@ -184,6 +189,11 @@
       if (r.ok) {
         const d = await r.json();
         aodCfg = d.settings?.aod || aodCfg;
+        const veilMax = Math.max(0, Math.min(60, Number(d.settings?.display?.dim_veil ?? 25)));
+        const level = Math.max(0, Math.min(100, Number(d.level) || 0));
+        const veil = d.aod ? veilMax : (level <= 12 ? veilMax * (12 - level) / 12 : 0);
+        dimVeil.style.opacity = String(Math.round(veil) / 100);
+        dimVeil.classList.toggle('show', veil > 0.1);
         setAod(!!d.aod);
       }
     } catch (e) {}

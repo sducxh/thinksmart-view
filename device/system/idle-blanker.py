@@ -38,10 +38,10 @@ USER_BRIGHTNESS_PATH = RUNTIME_DIR / "user_brightness"
 LEGACY_USER_BRIGHTNESS_PATH = Path("/tmp/user_brightness")
 BACKLIGHT_PATH   = "/sys/class/backlight/backlight/brightness"
 MAX_BRIGHTNESS   = 4095
-MIN_BRIGHTNESS   = 2000     # readable automatic floor; WLED goes dark below ~1200
+MIN_BRIGHTNESS   = 1250     # safe floor; WLED may go dark below ~1200
 BLANK_BRIGHTNESS = 10
 DIM_BRIGHTNESS   = 1600     # sleep hours (WLED goes dark below ~1200)
-MANUAL_MIN       = 1400     # the user's 0% (hint "brightness"); thinksmart-client mirrors it
+MANUAL_MIN       = 1250     # the user's 0% (hint "brightness"); keeps ~50 counts above the dark threshold
 NIGHT_FROM, NIGHT_TO = (0, 0), (6, 30)   # Product spec 11-12: the night, every day
 NIGHT_LEVEL      = MANUAL_MIN   # a screen lit in the night / on the sleep night view starts here
 NIGHT_VIEW_PATH  = RUNTIME_DIR / "thinksmart-night-view"     # {"until": epoch}: the music service's night view is up
@@ -55,7 +55,7 @@ RENDER_RECHECK   = 2.0      # catch a renderer replaced while the screen is blan
 PROC_ROOT       = Path("/proc")
 ALS_DEADBAND     = 65      # only adjust if target differs by this much
 # Automatic brightness as (sensor lux, panel %) anchors, interpolated on a log scale; the panel %
-# maps to the backlight exactly like the user's manual level (0% = 1400 ... 100% = 4095).
+# maps to the backlight exactly like the user's manual level (0% = 1250 ... 100% = 4095).
 # The VCNL4200 sits behind the dark bezel and reads far below true room light: on 2026-11-04
 # 15:17 ordinary daytime indoor light read ~2.4 lux and the user said 100% felt right there;
 # on 2026-11-05 the user lowered the dark-room floor to the manual slider's 0%.

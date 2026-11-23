@@ -531,7 +531,7 @@ class BlankerR2Tests(unittest.TestCase):
         self.assertIn(m.manual_brightness(28), w)
         self.assertNotIn(m.BLANK_BRIGHTNESS, w[:32])
         self.assertFalse(m.AOD_FLAG_PATH.exists())
-        self.assertEqual(w[-1], 1400)
+        self.assertEqual(w[-1], m.MANUAL_MIN)
 
     def test_aod_wake_request_resets_idle_timer(self):
         m = blanker(hint='{"brightness":0,"idle":30}', mode='{"auto": false}')
@@ -605,9 +605,9 @@ class BlankerR2Tests(unittest.TestCase):
             wall[0] += 400
             return False
         w = drive(m, [IDLE, IDLE, later, IDLE, TOUCH] + [IDLE] * 6, 10, wall)
-        self.assertEqual(w[0], 1400)                         # the user's own level
-        self.assertGreater(max(w), 2000)
-        self.assertEqual(w[-1], 1400)                         # back to it after the touch
+        self.assertEqual(w[0], m.MANUAL_MIN)                 # the user's own level
+        self.assertGreater(max(w), m.MANUAL_MIN + 500)
+        self.assertEqual(w[-1], m.MANUAL_MIN)                 # back to it after the touch
         self.assertIn('stopped', json.loads(m.SUNRISE_PATH.read_text()))   # so the birds stop too
 
     def test_not_a_touch_and_stopped_by_the_music_service(self):

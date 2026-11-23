@@ -15,7 +15,7 @@ MODE_PATH = Path('/var/lib/thinksmart-monitor/display.json')
 HINT_PATH = Path('/run/user/1000/thinksmart-screen.json')
 ALS_PATH = Path('/run/user/1000/thinksmart-als.json')
 BACKLIGHT_PATH = Path('/sys/class/backlight/backlight/brightness')
-MINIMUM, MAXIMUM = 1400, 4095
+MINIMUM, MAXIMUM = 1250, 4095
 PREVIEW_SOCKET = Path('/run/user/1000/thinksmart-display.sock')
 AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
 # The monitor service has a read-only /run; its StateDirectory is writable and
@@ -24,6 +24,9 @@ WAKE_REQUEST_PATH = MODE_PATH.parent / 'wake-request'
 PREVIEW_TTL = 2.0
 
 DEFAULT_SETTINGS = {
+    'display': {
+        'dim_veil': 25,
+    },
     'aod': {
         'enabled': True,
         'style': 'minimal',
@@ -68,8 +71,14 @@ def normalize_settings(raw, strict=False):
             raise ValueError('配置格式不正确')
         raw = {}
     out = copy.deepcopy(DEFAULT_SETTINGS)
+    display = raw.get('display') if isinstance(raw.get('display'), dict) else {}
     aod = raw.get('aod') if isinstance(raw.get('aod'), dict) else {}
     chime = raw.get('chime') if isinstance(raw.get('chime'), dict) else {}
+
+    if 'dim_veil' in display:
+        if strict and (type(display['dim_veil']) is not int or not 0 <= display['dim_veil'] <= 60):
+            raise ValueError('夜间遮罩需为 0 到 60')
+        out['display']['dim_veil'] = _int(display['dim_veil'], out['display']['dim_veil'], 0, 60)
 
     if 'enabled' in aod:
         if strict and type(aod['enabled']) is not bool:
@@ -346,13 +355,13 @@ class DisplayControl:
     async def change_settings(self, body):
         if not isinstance(body, dict):
             raise ValueError('配置格式不正确')
-        unknown = set(body) - {'aod', 'chime'}
+        unknown = set(body) - {'display', 'aod', 'chime'}
         if unknown:
             raise ValueError('包含未知设置')
         async with self.lock:
             current = read_json(self.mode)
             proposed = copy.deepcopy(current)
-            for section in ('aod', 'chime'):
+            for section in ('display', 'aod', 'chime'):
                 incoming = body.get(section)
                 if incoming is None:
                     continue
@@ -363,6 +372,7 @@ class DisplayControl:
                 merged.update(incoming)
                 proposed[section] = merged
             normal = normalize_settings(proposed, strict=True)
+            proposed['display'] = normal['display']
             proposed['aod'] = normal['aod']
             proposed['chime'] = normal['chime']
             self.save(proposed)

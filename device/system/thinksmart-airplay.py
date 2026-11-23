@@ -265,7 +265,7 @@ def set_screen_hold(hold: bool, require_mirror: bool = False) -> None:
                     is_auto = mode_d.get("auto") is True and type(anchor) in (int, float) and math.isfinite(anchor) and anchor == anchor_b
                     target_bl = None
                     if not is_auto and valid_b:
-                        target_bl = 1400 + round((4095 - 1400) * max(0, min(100, b)) / 100)
+                        target_bl = 1250 + round((4095 - 1250) * max(0, min(100, b)) / 100)
                     if target_bl is None:
                         target_bl = 1600 if is_auto else 2000
                         for ub_path in (Path("/run/user/1000/user_brightness"), Path("/tmp/user_brightness")):
