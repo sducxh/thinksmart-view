@@ -662,7 +662,10 @@
   function openSub(url, subCmd = '') {
     if (!okSubUrl(url)) return false;
     const cleanSubCmd = (typeof subCmd === 'string' && /^[a-zA-Z0-9_-]{1,24}$/.test(subCmd)) ? subCmd : '';
-    const u = new URL(url), key = u.origin + '/';
+    const u = new URL(url);
+    // Monitor has more than one allowed page. Keep the path in the cache key,
+    // otherwise /settings reuses the prewarmed server dashboard and opens it.
+    const key = u.origin + (u.pathname === '/settings' ? '/settings' : '/');
     if (subOpen && activeSub && activeSub.url === key) {
       if (cleanSubCmd) {
         if (activeSub.ready) {
@@ -690,7 +693,7 @@
     }
     if (!entry) {
       const f = document.createElement('iframe');
-      const title = u.port === '8091' ? 'QQ音乐' : '服务器监控';
+      const title = u.port === '8091' ? 'QQ音乐' : (u.pathname === '/settings' ? '显示与待机' : '服务器监控');
       const winName = u.port === '8091' ? 'ts-prewarm' : 'ts-monitor-prewarm';
       f.title = title;
       subLayer.insertBefore(f, subLoading);
@@ -725,7 +728,7 @@
       return true;
     }
     subLayer.classList.remove('ready', 'warm');
-    subLabelEl.textContent = u.port === '8091' ? '正在打开 QQ音乐' : '正在连接服务器';
+    subLabelEl.textContent = u.port === '8091' ? '正在打开 QQ音乐' : (u.pathname === '/settings' ? '正在打开显示设置' : '正在连接服务器');
     root.classList.add('ts-sub');
     apply();
     if (!entry.loading) {

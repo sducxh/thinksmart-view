@@ -8,6 +8,11 @@ from thinksmart_display import DisplayControl, normalize_settings
 
 
 class DisplaySettingsTests(unittest.TestCase):
+    def test_monitor_subpage_cache_key_keeps_settings_path(self):
+        source = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/home_overlay.js').read_text(encoding='utf-8')
+        self.assertIn("u.origin + (u.pathname === '/settings' ? '/settings' : '/')", source)
+        self.assertIn("openSub(MON + '/settings', 'display-settings')", source)
+
     def test_old_display_json_gets_compatible_defaults(self):
         cfg = normalize_settings({'auto': False})
         self.assertTrue(cfg['aod']['enabled'])
