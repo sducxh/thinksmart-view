@@ -151,6 +151,7 @@ ISSUES = {
 }
 SWITCH_PHRASES = {'on': '学习陪伴已开启，加油哦！', 'off': '学习陪伴已关闭，辛苦啦！',
                   'auto_off': '学习陪伴已经开了很久，先自动关闭啦，休息一下吧。'}
+HOURLY_VOICE_TEXTS = tuple(f'现在时间 {hour}点整' for hour in range(24))
 KIOSK_ORIGINS = ('http://127.0.0.1:8090', 'http://127.0.0.1:8092', 'http://127.0.0.1:18090', 'http://127.0.0.1:18092',
                  'http://localhost:8090', 'http://localhost:8092', 'http://localhost:18090', 'http://localhost:18092')
 ISSUE_NAMES = {'sleep': '犯困', 'phone': '玩手机', 'playing': '玩东西', 'eyes': '离太近',
@@ -600,6 +601,7 @@ class Companion:
     def _fixed_voice_names(self):
         v = load_config().get('voice') or DEFAULTS['voice']
         fixed = {t for _, (_, ts) in ISSUES.items() for t in ts} | set(SWITCH_PHRASES.values())
+        fixed |= set(HOURLY_VOICE_TEXTS)
         fixed |= {FOCUS_BREAK_OVER} | {focus_done_phrase(b) for b in (0, 5, 10)}
         fixed |= {focus_start_phrase(m) for m in (15, 25, 30, 45, 60)}
         return {self.phrase_file(t, v).name for t in fixed} | {self.phrase_file(t, DEFAULTS['voice']).name for t in fixed}
@@ -626,7 +628,8 @@ class Companion:
     async def prepare_voice(self, cfg):
         VOICE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         v = cfg.get('voice') or DEFAULTS['voice']
-        texts = [t for _, (_, ts) in ISSUES.items() for t in ts] + list(SWITCH_PHRASES.values())
+        texts = ([t for _, (_, ts) in ISSUES.items() for t in ts]
+                 + list(SWITCH_PHRASES.values()) + list(HOURLY_VOICE_TEXTS))
         missing = [t for t in texts if not self.phrase_file(t, v).exists()]
         ok = True
         for text in missing:
@@ -1913,6 +1916,31 @@ def app_for(c):
                 t.add_done_callback(_rm_tag)
         return web.json_response({'ok': True, 'queued': True})
 
+    async def voice_prepare(request):
+        """Prewarm arbitrary local announcements so hourly voice starts without a synthesis gap."""
+        local(request)
+        if request.headers.get('Origin') is not None or request.headers.get('X-TS-Internal') != '1':
+            raise web.HTTPForbidden()
+        if request.content_type != 'application/json':
+            raise web.HTTPUnsupportedMediaType()
+        body = await request.json()
+        texts = body.get('texts') if isinstance(body, dict) else None
+        if not isinstance(texts, list) or len(texts) > 48:
+            raise web.HTTPBadRequest()
+        clean = []
+        for value in texts:
+            if not isinstance(value, str):
+                raise web.HTTPBadRequest()
+            text = ' '.join(value.split())
+            if text and len(text) <= 240 and text not in clean:
+                clean.append(text)
+        cfg = load_config()
+        ready = 0
+        for text in clean:
+            if await c.synthesize(cfg, text):
+                ready += 1
+        return web.json_response({'ok': ready == len(clean), 'ready': ready, 'total': len(clean)})
+
     def no_store(resp):
         resp.headers['Cache-Control'] = 'no-store'
         resp.headers['Referrer-Policy'] = 'no-referrer'
@@ -2067,6 +2095,7 @@ def app_for(c):
     app.router.add_post('/api/study/focus', focus_post)
     app.router.add_route('OPTIONS', '/api/study/focus', preflight)
     app.router.add_post('/api/voice/say', voice_say)
+    app.router.add_post('/api/voice/prepare', voice_prepare)
     app.router.add_get('/', parent_page)
     app.router.add_get(r'/{name:favicon\.svg|apple-touch-icon\.png}', parent_icon)
     app.router.add_get('/api/parent/state', parent_get_state)

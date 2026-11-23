@@ -3041,7 +3041,7 @@ def make_app(inbox=None, countdowns=None):
             return False
         if isinstance(cfg, dict) and cfg.get('mode') == 'voice':
             # Let the short chime finish before the spoken hour starts.
-            await asyncio.sleep(1.45)
+            await asyncio.sleep(1.20)
             sess = app.get(SESSION)
             if sess is not None and not sess.closed:
                 text = f'现在时间 {now.hour}点整'
@@ -3055,6 +3055,28 @@ def make_app(inbox=None, countdowns=None):
                 else:
                     LOG.info('hourly voice announcement queued: %s', text)
         return True
+
+    async def _prewarm_hourly_voices():
+        """Cache all 24 spoken-hour phrases so the first voice chime has no synthesis gap."""
+        prepared = False
+        while True:
+            cfg = await asyncio.to_thread(_display_chime_settings)
+            if isinstance(cfg, dict) and cfg.get('mode') == 'voice' and not prepared:
+                sess = app.get(SESSION)
+                if sess is not None and not sess.closed:
+                    try:
+                        status, data = await _post_json(
+                            sess, f'{STUDY}/api/voice/prepare',
+                            {'texts': [f'现在时间 {hour}点整' for hour in range(24)]},
+                            120.0, {'X-TS-Internal': '1'},
+                        )
+                        prepared = status == 200 and isinstance(data, dict) and data.get('ok') is True
+                        LOG.info('hourly voice prewarm %s', data if isinstance(data, dict) else status)
+                    except Exception as exc:
+                        LOG.warning('hourly voice prewarm failed: %s', type(exc).__name__)
+            elif not (isinstance(cfg, dict) and cfg.get('mode') == 'voice'):
+                prepared = False
+            await asyncio.sleep(60.0)
 
     async def _hourly_chime_loop():
         """Play one local, volume-limited chime at the top of configured hours."""
@@ -4545,12 +4567,15 @@ def make_app(inbox=None, countdowns=None):
         chime_task = None
         if inbox.path == Path('/var/lib/thinksmart-home/messages.json'):
             chime_task = asyncio.create_task(_hourly_chime_loop())
+            voice_warm_task = asyncio.create_task(_prewarm_hourly_voices())
+        else:
+            voice_warm_task = None
         try:
             yield
         finally:
             app_loop[0] = None
             _cancel_focus_amb()
-            for t in ([x for x in (keepalive_task, remind_task, chime_task) if x is not None]
+            for t in ([x for x in (keepalive_task, remind_task, chime_task, voice_warm_task) if x is not None]
                       + list(transcribe_tasks) + list(bg_tasks) + list(desk_timer._alarm_tasks)):
                 t.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):

@@ -15,13 +15,17 @@ class DisplaySettingsTests(unittest.TestCase):
         settings = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/settings.html').read_text(encoding='utf-8')
         self.assertIn("postMessage({ts:'sub',cmd:'ready'}", settings)
         self.assertIn('id="home"', settings)
-        self.assertIn('id="chimeStartHour"', settings)
-        self.assertIn('id="chimeStartMinute"', settings)
+        self.assertIn('id="chimeStartBtn"', settings)
+        self.assertIn('id="chimeEndBtn"', settings)
         self.assertIn('id="chimeMode"', settings)
         self.assertIn('id="dimVeil"', settings)
+        self.assertIn('id="timeModal"', settings)
+        self.assertIn('id="services"', settings)
+        self.assertIn('value="flip"', settings)
         self.assertLess(settings.index('id="home"'), settings.index('id="cState"'))
         home_source = pathlib.Path(__file__).resolve().parent.parent.joinpath('home/thinksmart-home.py').read_text(encoding='utf-8')
         self.assertIn("f'现在时间 {now.hour}点整'", home_source)
+        self.assertIn('_prewarm_hourly_voices', home_source)
 
     def test_display_tile_uses_short_subtitle(self):
         device = pathlib.Path(__file__).resolve().parent.parent
@@ -68,13 +72,13 @@ class DisplaySettingsTests(unittest.TestCase):
             snap = control.snapshot()
             self.assertEqual(snap['state'], 'aod')
             self.assertTrue(snap['settings']['aod']['enabled'])
-            body = {'display': {'dim_veil': 35}, 'aod': {'style': 'classic', 'show_seconds': True, 'max_level': 22},
+            body = {'display': {'dim_veil': 35}, 'aod': {'style': 'flip', 'show_seconds': True, 'max_level': 22},
                     'chime': {'enabled': True, 'start': '07:00', 'end': '21:30', 'volume': 42}}
             changed = asyncio.run(control.change_settings(body))
             self.assertEqual(changed['settings']['display']['dim_veil'], 35)
-            self.assertEqual(changed['settings']['aod']['style'], 'classic')
+            self.assertEqual(changed['settings']['aod']['style'], 'flip')
             self.assertEqual(changed['settings']['chime']['volume'], 42)
-            self.assertTrue((root / 'mode').read_text().find('classic') >= 0)
+            self.assertTrue((root / 'mode').read_text().find('flip') >= 0)
 
     def test_wake_request_is_created(self):
         with tempfile.TemporaryDirectory() as td:

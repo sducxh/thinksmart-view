@@ -85,9 +85,9 @@ def normalize_settings(raw, strict=False):
             raise ValueError('常显开关格式不正确')
         out['aod']['enabled'] = _bool(aod['enabled'], out['aod']['enabled'])
     if 'style' in aod:
-        if strict and aod['style'] not in ('minimal', 'classic'):
+        if strict and aod['style'] not in ('minimal', 'classic', 'flip'):
             raise ValueError('常显样式不正确')
-        if aod['style'] in ('minimal', 'classic'):
+        if aod['style'] in ('minimal', 'classic', 'flip'):
             out['aod']['style'] = aod['style']
     for key in ('show_date', 'show_weekday', 'show_lunar', 'show_seconds', 'hour24', 'pixel_shift'):
         if key in aod:

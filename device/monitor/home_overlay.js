@@ -127,8 +127,12 @@
   html.ts-light #tsVoicePill[data-st="speaking"] i{background:#3b4c77}
   #tsAod{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#000;color:#eaf2ff;visibility:hidden;opacity:0;pointer-events:none;contain:strict;transition:opacity .28s ease,visibility 0s linear .28s;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC",sans-serif}
   #tsAod.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .35s ease,visibility 0s linear 0s}
-  #tsAod .a-clock{font-size:132px;font-weight:250;letter-spacing:-7px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
-  #tsAod.classic .a-clock{font-size:112px;font-weight:700;letter-spacing:1px}
+  #tsAod .a-clock{font-size:184px;font-weight:250;letter-spacing:-10px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
+  #tsAod.classic .a-clock{font-size:158px;font-weight:700;letter-spacing:1px}
+  #tsAod.flip .a-clock{display:flex;align-items:center;justify-content:center;gap:12px;font-size:150px;font-weight:800;letter-spacing:2px;filter:drop-shadow(0 14px 20px #000b)}
+  #tsAod.flip .a-clock span{display:block;min-width:220px;padding:12px 20px 18px;border-radius:22px;background:linear-gradient(180deg,#26384e,#101a27);box-shadow:inset 0 2px #ffffff22,inset 0 -2px #0008;position:relative}
+  #tsAod.flip .a-clock span:after{content:'';position:absolute;left:4px;right:4px;top:50%;height:2px;background:#0008;box-shadow:0 1px #ffffff16}
+  #tsAod.flip .a-clock b{font-weight:350;color:#8fb5d9;animation:none}
   #tsAod .a-date{margin-top:23px;font-size:24px;font-weight:450;letter-spacing:3px;color:#90a9c6}
   #tsAod .a-hint{position:absolute;bottom:28px;font-size:14px;letter-spacing:2px;color:#53677f;opacity:.7}
   #tsAod.shift0 .a-clock{transform:translate(-1px,-1px)}#tsAod.shift1 .a-clock{transform:translate(1px,-1px)}
@@ -161,7 +165,16 @@
     const mm = String(now.getMinutes()).padStart(2, '0');
     const ss = String(now.getSeconds()).padStart(2, '0');
     const text = `${hh}:${mm}${c.show_seconds ? ':' + ss : ''}${ampm}`;
-    if (aodClock.textContent !== text) aodClock.textContent = text;
+    if (c.style === 'flip') {
+      const parts = [`<span>${hh}</span><b>:</b><span>${mm}</span>`];
+      if (c.show_seconds) parts.push(`<span>${ss}</span>`);
+      if (ampm) parts.push(`<b>${ampm.trim()}</b>`);
+      const html = parts.join('');
+      if (aodClock.dataset.flip !== html) { aodClock.dataset.flip = html; aodClock.innerHTML = html; }
+    } else {
+      delete aodClock.dataset.flip;
+      if (aodClock.textContent !== text) aodClock.textContent = text;
+    }
     const parts = [];
     if (c.show_date !== false) parts.push(`${now.getMonth() + 1}月${now.getDate()}日`);
     if (c.show_weekday !== false) parts.push(`星期${'日一二三四五六'[now.getDay()]}`);
@@ -169,6 +182,7 @@
     if (aodDate.textContent !== date) aodDate.textContent = date;
     aodDate.style.display = date ? '' : 'none';
     aod.classList.toggle('classic', c.style === 'classic');
+    aod.classList.toggle('flip', c.style === 'flip');
     aod.classList.toggle('shift0', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 0);
     aod.classList.toggle('shift1', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 1);
     aod.classList.toggle('shift2', c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === 2);

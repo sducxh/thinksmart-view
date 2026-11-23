@@ -14,6 +14,7 @@ import math
 import os
 import re
 import stat
+import subprocess
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -60,6 +61,85 @@ _CPU_CLEAN_RE = re.compile(
     re.IGNORECASE,
 )
 _PRICE_NUM_RE = re.compile(r'(\d+(?:\.\d+)?)')
+_SERVICE_CACHE = {'at': 0.0, 'data': None}
+
+SYSTEM_SERVICES = (
+    ('thinksmart-client.service', '小智客户端'),
+    ('thinksmart-home.service', '桌面主页'),
+    ('thinksmart-monitor.service', '显示服务'),
+    ('thinksmart-kiosk.service', 'Kiosk'),
+    ('thinksmart-study.service', '学习陪伴'),
+    ('thinksmart-qqmusic.service', '音乐服务'),
+    ('thinksmart-intercom.service', '可视对讲'),
+    ('avahi-daemon.service', 'AirPlay 发现'),
+)
+USER_SERVICES = (
+    ('thinksmart-mic.service', '麦克风桥接'),
+    ('idle-blanker.service', '屏幕状态'),
+    ('vcnl4200-proximity-daemon.service', '接近传感'),
+    ('thinksmart-airplay.service', 'AirPlay'),
+    ('pipewire.service', 'PipeWire'),
+    ('pipewire-pulse.service', 'PipeWire Pulse'),
+    ('wireplumber.service', 'WirePlumber'),
+)
+
+
+def _parse_systemctl_show(raw):
+    result = {}
+    for block in raw.strip().split('\n\n'):
+        item = {}
+        for line in block.splitlines():
+            if '=' in line:
+                key, value = line.split('=', 1)
+                item[key] = value
+        unit = item.get('Id')
+        if unit:
+            result[unit] = item
+    return result
+
+
+def local_service_status():
+    now = time.monotonic()
+    cached = _SERVICE_CACHE.get('data')
+    if cached is not None and now - _SERVICE_CACHE.get('at', 0.0) < 3.0:
+        return cached
+    system_units = [unit for unit, _ in SYSTEM_SERVICES]
+    user_units = [unit for unit, _ in USER_SERVICES]
+    states = {}
+    try:
+        out = subprocess.run(
+            ['systemctl', 'show', *system_units, '--property=Id', '--property=ActiveState',
+             '--property=SubState', '--property=NRestarts'],
+            capture_output=True, text=True, timeout=3,
+        ).stdout
+        states.update(_parse_systemctl_show(out))
+    except Exception:
+        pass
+    try:
+        env = dict(os.environ, XDG_RUNTIME_DIR='/run/user/1000',
+                   DBUS_SESSION_BUS_ADDRESS='unix:path=/run/user/1000/bus')
+        out = subprocess.run(
+            ['systemctl', '--user', 'show', *user_units, '--property=Id',
+             '--property=ActiveState', '--property=SubState', '--property=NRestarts'],
+            capture_output=True, text=True, timeout=3, env=env,
+        ).stdout
+        states.update(_parse_systemctl_show(out))
+    except Exception:
+        pass
+    items = []
+    for scope, specs in (('system', SYSTEM_SERVICES), ('user', USER_SERVICES)):
+        for unit, label in specs:
+            item = states.get(unit, {})
+            state = item.get('ActiveState') or 'unknown'
+            items.append({
+                'unit': unit, 'label': label, 'scope': scope, 'state': state,
+                'substate': item.get('SubState') or '', 'ok': state == 'active',
+                'restarts': int(item.get('NRestarts') or 0) if str(item.get('NRestarts') or '0').isdigit() else 0,
+            })
+    data = {'services': items, 'at': time.time(),
+            'ok': all(x['ok'] for x in items if x['unit'] != 'thinksmart-airplay.service')}
+    _SERVICE_CACHE['at'], _SERVICE_CACHE['data'] = now, data
+    return data
 
 
 def number(value):
@@ -2685,6 +2765,9 @@ class Monitor:
             return web.json_response({'ok': True, 'settings': snap['settings'], 'state': snap},
                                      headers=_display_headers(request))
 
+        async def display_services(request):
+            return web.json_response(local_service_status(), headers=_display_headers(request))
+
         async def display_settings_change(request):
             if request.content_type != 'application/json':
                 raise web.HTTPUnsupportedMediaType()
@@ -2786,6 +2869,7 @@ class Monitor:
         app.router.add_get('/settings', settings_page)
         app.router.add_get('/api/display', display_state)
         app.router.add_get('/api/display/settings', display_settings_state)
+        app.router.add_get('/api/display/services', display_services)
         app.router.add_post('/api/display/settings', display_settings_change)
         app.router.add_post('/api/display/wake', display_wake)
         app.router.add_post('/api/display/chime/test', display_chime_test)
