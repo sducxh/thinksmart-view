@@ -17,6 +17,10 @@ class DisplaySettingsTests(unittest.TestCase):
         self.assertIn('id="home"', settings)
         self.assertIn('id="chimeStartHour"', settings)
         self.assertIn('id="chimeStartMinute"', settings)
+        self.assertIn('id="chimeMode"', settings)
+        self.assertLess(settings.index('id="home"'), settings.index('id="cState"'))
+        home_source = pathlib.Path(__file__).resolve().parent.parent.joinpath('home/thinksmart-home.py').read_text(encoding='utf-8')
+        self.assertIn("f'现在时间 {now.hour}点整'", home_source)
 
     def test_display_tile_uses_short_subtitle(self):
         device = pathlib.Path(__file__).resolve().parent.parent

@@ -3035,6 +3035,27 @@ def make_app(inbox=None, countdowns=None):
             with contextlib.suppress(Exception):
                 await _post_json(sess, f'{STUDY}/api/voice/say', {'cancel_tag': 'timer_alarm'}, 1.5, {'X-TS-Internal': '1'})
 
+    async def _play_chime_announcement(now, cfg):
+        volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
+        if not clip_player.play_timer_chime(volume=volume):
+            return False
+        if isinstance(cfg, dict) and cfg.get('mode') == 'voice':
+            # Let the short chime finish before the spoken hour starts.
+            await asyncio.sleep(1.45)
+            sess = app.get(SESSION)
+            if sess is not None and not sess.closed:
+                text = f'现在时间 {now.hour}点整'
+                status, _ = await _post_json(
+                    sess, f'{STUDY}/api/voice/say',
+                    {'text': text, 'tag': 'hourly_chime'}, 3.0,
+                    {'X-TS-Internal': '1'},
+                )
+                if status != 200:
+                    LOG.warning('hourly voice announcement was not queued (HTTP %s)', status)
+                else:
+                    LOG.info('hourly voice announcement queued: %s', text)
+        return True
+
     async def _hourly_chime_loop():
         """Play one local, volume-limited chime at the top of configured hours."""
         last_state = {}
@@ -3067,9 +3088,17 @@ def make_app(inbox=None, countdowns=None):
                         else:
                             if music_playing:
                                 await _duck_home_audio(8.0)
-                            volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
-                            clip_player.play_timer_chime(on_done=_schedule_unduck_check, volume=volume)
-                            LOG.info('hourly chime played at %s volume=%s', key, volume)
+                            voice = isinstance(cfg, dict) and cfg.get('mode') == 'voice'
+                            if not voice:
+                                volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
+                                clip_player.play_timer_chime(on_done=_schedule_unduck_check, volume=volume)
+                            else:
+                                await _play_chime_announcement(now, cfg)
+                                if music_playing:
+                                    await asyncio.sleep(9.0)
+                                    await _unduck_home_audio_if_idle()
+                            LOG.info('hourly chime played at %s mode=%s', key,
+                                     'voice' if voice else 'chime')
             await asyncio.sleep(0.75)
 
     def _schedule_unduck_check():
@@ -4483,10 +4512,10 @@ def make_app(inbox=None, countdowns=None):
         if _media_busy():
             return web.json_response({'ok': False, 'error': '通话或投屏中，暂时不能试听'}, status=409)
         cfg = await asyncio.to_thread(_display_chime_settings)
-        volume = cfg.get('volume', 35) if isinstance(cfg, dict) else 35
-        if not clip_player.play_timer_chime(volume=volume):
+        if not await _play_chime_announcement(dt.datetime.now(LOCAL_TZ), cfg):
             return web.json_response({'ok': False, 'error': '音频输出忙，请稍后再试'}, status=409)
-        return web.json_response({'ok': True, 'volume': volume})
+        return web.json_response({'ok': True, 'volume': cfg.get('volume', 35),
+                                  'mode': cfg.get('mode', 'chime')})
 
 
     async def _keepalive_304(_req, resp):
