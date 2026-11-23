@@ -14,6 +14,14 @@ class DisplaySettingsTests(unittest.TestCase):
         self.assertIn("openSub(MON + '/settings', 'display-settings')", source)
         settings = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/settings.html').read_text(encoding='utf-8')
         self.assertIn("postMessage({ts:'sub',cmd:'ready'}", settings)
+        self.assertIn('id="home"', settings)
+        self.assertIn('id="chimeStartHour"', settings)
+        self.assertIn('id="chimeStartMinute"', settings)
+
+    def test_display_tile_uses_short_subtitle(self):
+        device = pathlib.Path(__file__).resolve().parent.parent
+        apps = (device / 'home/apps.json').read_text(encoding='utf-8')
+        self.assertIn('"sub": "亮度 · 时钟"', apps)
 
     def test_old_display_json_gets_compatible_defaults(self):
         cfg = normalize_settings({'auto': False})

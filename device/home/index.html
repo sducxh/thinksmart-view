@@ -2242,7 +2242,7 @@ function updateWpDaySum(d, i) {
 /* ---------- dock: function tiles | quick switches ---------- */
 const dockTiles = new Map();
 const QUICK_IDS = ['study', 'brightness', 'settings'];
-const QUICK_SUB = { study: '已关闭', brightness: '亮度 · 常显 · 报时', settings: 'Wi-Fi、音量', sleep: '一键入睡' };
+const QUICK_SUB = { study: '已关闭', brightness: '亮度 · 时钟', settings: 'Wi-Fi、音量', sleep: '一键入睡' };
 const tileColor = a => esc(Array.isArray(a.color) ? (a.color[0] || '#7c8cff') : (a.color || '#7c8cff'));
 async function loadApps() {
   try { const j = await api('/apps.json'); apps = Array.isArray(j && j.apps) ? j.apps : []; } catch (e) { apps = []; }
