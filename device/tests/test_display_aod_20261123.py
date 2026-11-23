@@ -32,6 +32,14 @@ class DisplaySettingsTests(unittest.TestCase):
         apps = (device / 'home/apps.json').read_text(encoding='utf-8')
         self.assertIn('"sub": "亮度 · 时钟"', apps)
 
+    def test_flip_clock_uses_split_flap_animation_and_balanced_colon(self):
+        source = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/home_overlay.js').read_text(encoding='utf-8')
+        self.assertIn('flip-flap', source)
+        self.assertIn('@keyframes tsFlipTop', source)
+        self.assertIn('i:first-child{top:25%', source)
+        self.assertIn('i:last-child{top:75%', source)
+        self.assertIn('paintFlip(', source)
+
     def test_airplay_waits_for_avahi_and_installer_unmasks_it(self):
         device = pathlib.Path(__file__).resolve().parent.parent
         airplay = (device / 'system/thinksmart-airplay.py').read_text(encoding='utf-8')

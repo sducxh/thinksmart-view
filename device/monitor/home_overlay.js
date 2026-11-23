@@ -129,10 +129,27 @@
   #tsAod.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .35s ease,visibility 0s linear 0s}
   #tsAod .a-clock{font-size:184px;font-weight:250;letter-spacing:-10px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
   #tsAod.classic .a-clock{font-size:158px;font-weight:700;letter-spacing:1px}
-  #tsAod.flip .a-clock{display:flex;align-items:center;justify-content:center;gap:12px;font-size:150px;font-weight:800;letter-spacing:2px;filter:drop-shadow(0 14px 20px #000b)}
-  #tsAod.flip .a-clock span{display:block;min-width:220px;padding:12px 20px 18px;border-radius:22px;background:linear-gradient(180deg,#26384e,#101a27);box-shadow:inset 0 2px #ffffff22,inset 0 -2px #0008;position:relative}
-  #tsAod.flip .a-clock span:after{content:'';position:absolute;left:4px;right:4px;top:50%;height:2px;background:#0008;box-shadow:0 1px #ffffff16}
-  #tsAod.flip .a-clock b{font-weight:350;color:#8fb5d9;animation:none}
+  #tsAod.flip .a-clock{display:flex;align-items:center;justify-content:center;gap:24px;font-size:0;line-height:1;filter:drop-shadow(0 16px 24px #000b)}
+  #tsAod.flip .flip-unit{--flip-w:292px;--flip-h:254px;position:relative;width:var(--flip-w);height:var(--flip-h);perspective:900px;font-variant-numeric:tabular-nums}
+  #tsAod.flip .flip-unit.small{--flip-w:180px;--flip-h:190px;align-self:flex-end;margin-bottom:31px}
+  #tsAod.flip .flip-half,#tsAod.flip .flip-flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:linear-gradient(180deg,#293b50,#182536);color:#f3f7fb;border:1px solid #435a71;box-shadow:inset 0 1px #ffffff20,inset 0 -1px #0008}
+  #tsAod.flip .flip-half.top,#tsAod.flip .flip-flap.top{top:0;border-radius:20px 20px 5px 5px;border-bottom:1px solid #080d14}
+  #tsAod.flip .flip-half.bottom,#tsAod.flip .flip-flap.bottom{bottom:0;border-radius:5px 5px 20px 20px;border-top:1px solid #4d637a;background:linear-gradient(180deg,#152130,#22344a)}
+  #tsAod.flip .flip-half .digit,#tsAod.flip .flip-flap .digit{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;font-size:196px;font-weight:800;letter-spacing:2px;line-height:1;text-shadow:0 2px 0 #0008}
+  #tsAod.flip .flip-half.top .digit,#tsAod.flip .flip-flap.top .digit{top:0}
+  #tsAod.flip .flip-half.bottom .digit,#tsAod.flip .flip-flap.bottom .digit{bottom:0}
+  #tsAod.flip .flip-unit.small .digit{font-size:142px}
+  #tsAod.flip .flip-flap{display:none;transform-style:preserve-3d;backface-visibility:hidden;z-index:3;will-change:transform}
+  #tsAod.flip .flip-unit.anim .flip-flap{display:block}
+  #tsAod.flip .flip-unit.anim .flip-flap.top{transform-origin:50% 100%;animation:tsFlipTop .34s cubic-bezier(.55,.06,.68,.19) forwards}
+  #tsAod.flip .flip-unit.anim .flip-flap.bottom{transform:rotateX(90deg);transform-origin:50% 0;animation:tsFlipBottom .38s .16s cubic-bezier(.18,.72,.26,1.08) forwards}
+  #tsAod.flip .flip-colon{position:relative;width:55px;height:254px;flex:none}
+  #tsAod.flip .flip-colon i{position:absolute;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#9fc7e8;box-shadow:0 0 14px #74b9ef55,inset 0 1px #ffffff99}
+  #tsAod.flip .flip-colon i:first-child{top:25%;margin-top:-9px}
+  #tsAod.flip .flip-colon i:last-child{top:75%;margin-top:-9px}
+  #tsAod.flip .flip-ampm{align-self:flex-end;margin:0 0 34px 8px;color:#7793ad;font-size:28px;font-weight:700;letter-spacing:2px}
+  @keyframes tsFlipTop{0%{transform:rotateX(0)}82%{transform:rotateX(-90deg)}100%{transform:rotateX(-90deg)}}
+  @keyframes tsFlipBottom{0%{transform:rotateX(90deg)}78%{transform:rotateX(-5deg)}100%{transform:rotateX(0)}}
   #tsAod .a-date{margin-top:23px;font-size:24px;font-weight:450;letter-spacing:3px;color:#90a9c6}
   #tsAod .a-hint{position:absolute;bottom:28px;font-size:14px;letter-spacing:2px;color:#53677f;opacity:.7}
   #tsAod.shift0 .a-clock{transform:translate(-1px,-1px)}#tsAod.shift1 .a-clock{transform:translate(1px,-1px)}
@@ -153,6 +170,49 @@
   document.body.appendChild(dimVeil);
   const aodClock = aod.querySelector('.a-clock'), aodDate = aod.querySelector('.a-date');
   let aodOn = false, aodCfg = null, aodPollBusy = false, aodLastPaint = -1;
+  let flipValues = {hour: '', minute: '', second: ''}, flipLayout = '';
+  function flipUnitHtml(unit, small = false) {
+    const half = pos => `<div class="flip-half ${pos}"><span class="digit"></span></div>`;
+    const flap = pos => `<div class="flip-flap ${pos}"><span class="digit"></span></div>`;
+    return `<div class="flip-unit${small ? ' small' : ''}" data-unit="${unit}">${half('top')}${half('bottom')}${flap('top')}${flap('bottom')}</div>`;
+  }
+  function setUnitValue(unit, value, animate = true) {
+    const el = aodClock.querySelector(`[data-unit="${unit}"]`);
+    if (!el) return;
+    const old = flipValues[unit] || value;
+    const set = (selector, text) => { const n = el.querySelector(selector); if (n && n.textContent !== text) n.textContent = text; };
+    clearTimeout(el._flipTimer);
+    el.classList.remove('anim');
+    if (!animate || old === value) {
+      set('.flip-half.top .digit', value);
+      set('.flip-half.bottom .digit', value);
+      flipValues[unit] = value;
+      return;
+    }
+    set('.flip-half.top .digit', value);
+    set('.flip-half.bottom .digit', old);
+    set('.flip-flap.top .digit', old);
+    set('.flip-flap.bottom .digit', value);
+    void el.offsetWidth;
+    el.classList.add('anim');
+    el._flipTimer = setTimeout(() => {
+      el.classList.remove('anim');
+      set('.flip-half.top .digit', value);
+      set('.flip-half.bottom .digit', value);
+    }, 620);
+    flipValues[unit] = value;
+  }
+  function paintFlip(hh, mm, ss, ampm, showSeconds) {
+    const layout = `flip:${showSeconds ? 1 : 0}:${ampm ? 1 : 0}`;
+    if (flipLayout !== layout || !aodClock.querySelector('[data-unit="hour"]')) {
+      flipLayout = layout;
+      flipValues = {hour: '', minute: '', second: ''};
+      aodClock.innerHTML = `${flipUnitHtml('hour')}<div class="flip-colon"><i></i><i></i></div>${flipUnitHtml('minute')}${showSeconds ? '<div class="flip-colon"><i></i><i></i></div>' + flipUnitHtml('second', true) : ''}${ampm ? `<div class="flip-ampm">${ampm.trim()}</div>` : ''}`;
+    }
+    setUnitValue('hour', hh);
+    setUnitValue('minute', mm);
+    if (showSeconds) setUnitValue('second', ss);
+  }
   function paintAodClock(force = false) {
     const now = new Date(), key = Math.floor(now.getTime() / 1000);
     if (!force && key === aodLastPaint) return;
@@ -166,13 +226,9 @@
     const ss = String(now.getSeconds()).padStart(2, '0');
     const text = `${hh}:${mm}${c.show_seconds ? ':' + ss : ''}${ampm}`;
     if (c.style === 'flip') {
-      const parts = [`<span>${hh}</span><b>:</b><span>${mm}</span>`];
-      if (c.show_seconds) parts.push(`<span>${ss}</span>`);
-      if (ampm) parts.push(`<b>${ampm.trim()}</b>`);
-      const html = parts.join('');
-      if (aodClock.dataset.flip !== html) { aodClock.dataset.flip = html; aodClock.innerHTML = html; }
+      paintFlip(hh, mm, ss, ampm, !!c.show_seconds);
     } else {
-      delete aodClock.dataset.flip;
+      flipLayout = '';
       if (aodClock.textContent !== text) aodClock.textContent = text;
     }
     const parts = [];
