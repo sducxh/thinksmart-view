@@ -75,6 +75,8 @@ $('weekdays').innerHTML='一二三四五六日'.split('').map((x,i)=>'<button da
 $('level').oninput=()=>{$('levelOut').textContent=$('level').value+'%';setLevel($('level').value)};
 $('save').onclick=save;$('defaults').onclick=()=>{const base=lastSnapshot||{state:'active',level:state.level,lux:state.lux};paint({...base,auto:false,level:state.level,lux:state.lux,settings:{aod:{enabled:true,style:'minimal',max_level:28,show_date:true,show_weekday:true,show_lunar:false,hour24:true,pixel_shift:true,show_seconds:false},chime:{enabled:false,start:'08:00',end:'22:00',weekdays:[1,2,3,4,5,6,7],volume:35,mode:'chime',media_policy:'skip'}}});msg('已载入默认值，点击保存后生效')};
 $('chimeTest').onclick=async()=>{msg('正在播放试听钟声…');try{const r=await fetch('/api/display/chime/test',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});const j=await r.json();if(!r.ok||!j.ok)throw new Error(j.error||'试听失败');msg('试听钟声已播放')}catch(e){msg(e.message||'试听失败','err')}};
+const subParentOrigin=()=>{try{if(document.referrer){const o=new URL(document.referrer).origin;if(/^http:\/\/(127\.0\.0\.1|localhost):8090$/.test(o))return o}}catch(e){}return 'http://127.0.0.1:8090'};
+if(window.parent!==window)window.parent.postMessage({ts:'sub',cmd:'ready'},subParentOrigin());
 load();setInterval(()=>{if(document.querySelector('.page.on')?.id==='p-aod')preview()},1000);
 })();</script>
 </body></html>

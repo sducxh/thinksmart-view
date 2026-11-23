@@ -12,6 +12,8 @@ class DisplaySettingsTests(unittest.TestCase):
         source = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/home_overlay.js').read_text(encoding='utf-8')
         self.assertIn("u.origin + (u.pathname === '/settings' ? '/settings' : '/')", source)
         self.assertIn("openSub(MON + '/settings', 'display-settings')", source)
+        settings = pathlib.Path(__file__).resolve().parent.parent.joinpath('monitor/settings.html').read_text(encoding='utf-8')
+        self.assertIn("postMessage({ts:'sub',cmd:'ready'}", settings)
 
     def test_old_display_json_gets_compatible_defaults(self):
         cfg = normalize_settings({'auto': False})
