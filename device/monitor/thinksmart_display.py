@@ -15,7 +15,7 @@ MODE_PATH = Path('/var/lib/thinksmart-monitor/display.json')
 HINT_PATH = Path('/run/user/1000/thinksmart-screen.json')
 ALS_PATH = Path('/run/user/1000/thinksmart-als.json')
 BACKLIGHT_PATH = Path('/sys/class/backlight/backlight/brightness')
-MINIMUM, MAXIMUM = 1250, 4095
+MINIMUM, MAXIMUM = 700, 4095
 PREVIEW_SOCKET = Path('/run/user/1000/thinksmart-display.sock')
 AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
 # The monitor service has a read-only /run; its StateDirectory is writable and

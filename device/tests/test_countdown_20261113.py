@@ -440,13 +440,13 @@ class TestStaticAndBridgeInvariants(unittest.TestCase):
                 # Default NIGHT_TEST=False with isolated HINT_PATH keeps daytime semantics even at 03:15
                 mod.NIGHT_TEST = False
                 self.assertGreater(mod.read_wake_brightness(night_ts), 3000)
-                # Production night rules enabled: 03:15 wakes at NIGHT_LEVEL (1250), 13:30 wakes at user level
+                # Production night rules enabled: 03:15 wakes at NIGHT_LEVEL, 13:30 wakes at user level
                 mod.NIGHT_TEST = True
-                self.assertEqual(mod.read_wake_brightness(night_ts), 1250)
+                self.assertEqual(mod.read_wake_brightness(night_ts), mod.NIGHT_LEVEL)
                 self.assertGreater(mod.read_wake_brightness(day_ts), 3000)
-                # Daytime with active sleep night-view wakes at NIGHT_LEVEL (1250)
+                # Daytime with active sleep night-view wakes at NIGHT_LEVEL
                 mod.NIGHT_VIEW_PATH.write_text(json.dumps({'until': day_ts + 600}), 'utf-8')
-                self.assertEqual(mod.read_wake_brightness(day_ts), 1250)
+                self.assertEqual(mod.read_wake_brightness(day_ts), mod.NIGHT_LEVEL)
                 # Active un-stopped gentle sunrise yields to normal wake brightness instead of forcing 1400
                 mod.SUNRISE_PATH.write_text(json.dumps({'start': night_ts - 60, 'ramp': 600, 'hold': 300}), 'utf-8')
                 self.assertGreater(mod.read_wake_brightness(night_ts), 3000)

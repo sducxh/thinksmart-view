@@ -23,7 +23,7 @@ WAKE_COOLDOWN_SECONDS = 2.0
 # idle-blanker blanks to 10; anything at or below this counts as a blanked screen
 BLANKED_BRIGHTNESS_MAX = 10
 MAX_BRIGHTNESS = 4095
-MIN_BRIGHTNESS = 1250
+MIN_BRIGHTNESS = 700
 MIRROR_FLAG_PATH = Path('/run/user/1000/uxplay-mirroring-active')
 INTERCOM_FLAG_PATH = Path('/run/user/1000/intercom-call-active')
 USER_BRIGHTNESS_PATH = Path('/run/user/1000/user_brightness')
