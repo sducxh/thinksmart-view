@@ -287,5 +287,40 @@ class TestRadioStaticUiAndTypographyInvariants(unittest.TestCase):
         self.assertIn('呼市交通广播', play_tool['description'])
 
 
+class TestRestoredChildPlaylists(unittest.TestCase):
+    def test_builtin_playlists_are_visible_unique_and_voice_routable(self):
+        kids = qm_mod.children_playlist_tracks()
+        sss = qm_mod.sss_playlist_tracks()
+        self.assertEqual(len(kids), 42)
+        self.assertEqual(len(sss), 35)
+        self.assertEqual(len({x['mid'] for x in kids}), 42)
+        self.assertEqual(len({x['mid'] for x in sss}), 35)
+        self.assertTrue(all(x['artist'] == 'Super Simple Songs' for x in sss))
+        self.assertEqual(next(x for x in kids if x['title'] == '采蘑菇的小姑娘')['artist'], '贝乐虎儿歌')
+
+        engine = mock.Mock()
+        engine.play_children_playlist.return_value = {'ok': True}
+        result = qm_mod.QQMusicEngine.play_query(engine, '播放儿歌', open_ui=True)
+        self.assertEqual(result, {'ok': True})
+        engine.play_children_playlist.assert_called_once_with(shuffle=False, open_ui=True)
+
+        engine = mock.Mock()
+        engine.play_sss_playlist.return_value = {'ok': True}
+        result = qm_mod.QQMusicEngine.play_query(engine, '播放SSS儿歌', open_ui=True)
+        self.assertEqual(result, {'ok': True})
+        engine.play_sss_playlist.assert_called_once_with(shuffle=False, open_ui=True)
+
+    def test_same_name_ranking_prefers_exact_established_edition(self):
+        tracks = [
+            {'mid': 'dj', 'title': '采蘑菇的小姑娘 (DJ版)', 'artist': '儿歌多多', 'duration': 120},
+            {'mid': 'good', 'title': '采蘑菇的小姑娘', 'artist': '贝乐虎儿歌', 'duration': 94},
+            {'mid': 'cover', 'title': '采蘑菇的小姑娘（伴奏）', 'artist': '未知', 'duration': 100},
+        ]
+        ranked = qm_mod.rank_song_candidates('采蘑菇的小姑娘', tracks)
+        self.assertEqual(ranked[0]['mid'], 'good')
+        self.assertEqual(qm_mod.select_song_candidates('采蘑菇的小姑娘', tracks)[0]['mid'], 'good')
+        self.assertEqual(len(qm_mod.select_song_candidates('采蘑菇的小姑娘', tracks)), 1)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

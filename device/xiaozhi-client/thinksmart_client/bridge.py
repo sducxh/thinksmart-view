@@ -341,11 +341,11 @@ def _norm_ambient_arg(raw, default: str = '', allow_recipes: bool = True) -> str
 MUSIC_TOOLS = [
     {
         'name': 'self.music.play',
-        'description': '统一播放与助眠入口：使用 QQ 音乐无损曲库、高音质广播电台、少儿故事英语、相声评书或 U 盘曲库播放内容，同时负责开启或退出睡前助眠睡眠模式。当用户要求播放歌曲/歌手/排行榜/我喜欢的歌/每日推荐/歌单/U盘音乐，或播放电台广播（如中国之声/音乐之声/亚洲音乐台/怀旧金曲广播/爵士轻音乐台/天津相声广播/呼市交通广播/香港电台等）、少儿故事与英语名著（米小圈上学记/牛津树英语/新概念英语/唐诗三百首/凯叔讲故事/成语故事/睡前故事等，支持断点续播）、相声评书（郭德纲相声/单田芳评书/三国演义评书/水浒传评书/刘兰芳岳飞传等），或说「我要睡觉了」「开启睡眠模式」（query 填 sleep）、「关闭睡眠模式」「不睡了」（query 填 stop_sleep）、播放助眠声音并定时关闭（如「放海浪声30分钟后关」）时调用。',
+        'description': '统一播放与助眠入口：使用 QQ 音乐无损曲库、高音质广播电台、儿歌、SSS儿歌、Super Simple Songs、少儿故事英语、相声评书或 U 盘曲库播放内容，同时负责开启或退出睡前助眠睡眠模式。当用户说「播放儿歌」「放儿歌」「播放SSS儿歌」「放Super Simple Songs」「播放具体歌名」「放音乐电台」「放中国之声」「放天津相声广播」「放呼市交通广播」「讲个儿童故事」「我要睡觉了」「关闭睡眠模式」时必须调用，不要只口头回答。',
         'inputSchema': {
             'type': 'object',
             'properties': {
-                'query': {'type': 'string', 'description': '歌名、歌手名、歌单名、电台/故事/评书名、助眠声音名，或指令：随机填 random，入睡助眠填 sleep，退出助眠睡眠模式填 stop_sleep'},
+                'query': {'type': 'string', 'description': '歌名、儿歌、SSS儿歌、歌手名、歌单名、电台/故事/评书名、助眠声音名或指令。泛称儿歌填“儿歌”，泛称SSS/Super Simple Songs填“SSS儿歌”；随机填 random，入睡助眠填 sleep，退出助眠睡眠模式填 stop_sleep'},
                 'sleep_minutes': {'type': 'integer', 'description': '可选：多少分钟后渐弱停止（1-240）'},
                 'sleep_until': {'type': 'string', 'description': '可选：几点停止，24 小时制 HH:MM，例如 23:30'},
                 'all_night': {'type': 'boolean', 'description': '可选：放一整夜（半小时后调轻，早 6:30 停）'},
@@ -1027,7 +1027,7 @@ def _call_music_play_unified(args_: dict) -> str:
                 return s_raw
         except Exception:
             pass
-        p_raw = _call_qqmusic_api('/api/music/play', {'query': q_arg})
+        p_raw = _call_qqmusic_api('/api/music/play', {'query': q_arg, 'open_ui': True})
         try:
             p_obj = json.loads(p_raw)
         except Exception:
@@ -1042,7 +1042,7 @@ def _call_music_play_unified(args_: dict) -> str:
             except Exception:
                 pass
         return p_raw
-    return _call_qqmusic_api('/api/music/play', {'query': q_arg})
+    return _call_qqmusic_api('/api/music/play', {'query': q_arg, 'open_ui': True})
 
 
 def _call_music_sleep_unified(args_: dict) -> str:
