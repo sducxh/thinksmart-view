@@ -1,12 +1,16 @@
 import asyncio
 import json
+import re
+import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 from config.logger import setup_logging
 from plugins_func.register import register_function, ToolType, Action, ActionResponse
 
 TAG = __name__
 logger = setup_logging()
+AUDIT_PATH = Path('/run/user/1000/thinksmart-play-music-last.json')
 
 # 2026-11-12 (Claude): bedtime. "我要睡觉了" starts a sleep session (the last sound, its own quiet volume, a long fade);
 # "放海浪声，30 分钟后关" / "放到 23:30" / "放一整夜" / "再放半小时" go to the music service's sleep timer instead of an alarm.
@@ -21,6 +25,7 @@ play_music_function_desc = {
             "少儿故事与英语名著（米小圈上学记、牛津树英语、新概念英语、唐诗三百首、凯叔讲故事、成语故事、睡前故事等）、"
             "相声评书（郭德纲相声、单田芳评书、三国演义评书、水浒传评书、刘兰芳岳飞传等），"
             "或者要求打开音乐/电台界面、暂停、继续播放、停止播放、下一首/下一台/下一集、上一首/上一台/上一集时调用本工具。"
+            "用户说'播放儿歌''放儿歌''来首儿歌''听儿童歌曲''宝宝儿歌'时，必须调用本工具并传 song_name='儿歌'；说'播放SSS儿歌''放Super Simple Songs'时传 song_name='SSS儿歌'，不要只口头回答。"
             "当用户说要睡觉了、要助眠的声音（雨声、海浪、白噪音、褐噪音、助眠钢琴、摇篮曲等），"
             "或者要求'N分钟后关'、'几点关'、'放一整夜'、'再放半小时'时，也调用本工具（不要设闹钟或倒计时）。"
         ),
@@ -31,6 +36,7 @@ play_music_function_desc = {
                     "type": "string",
                     "description": (
                         "要播放的歌名、歌手名、电台/故事/评书名称（如'中国之声'、'亚洲音乐台'、'米小圈上学记'、'三国演义评书'）、'我喜欢的音乐'、'每日推荐'或控制指令。"
+                        "用户泛称儿歌、儿童歌曲、宝宝儿歌时填'儿歌'；泛称SSS儿歌、Super Simple Songs时填'SSS儿歌'；若说出具体歌名则填具体歌名。"
                         "控制指令可传：'pause'(暂停)、'resume'(继续)、'stop'(停止)、'next'(下一首/下一台)、'prev'(上一首/上一台)、'open_ui'(打开音乐界面)、'open_radio'(打开电台界面)。"
                         "若用户未指定具体歌曲（如'随便放首歌'），传 'random'。"
                         "用户说要睡觉了（没指定声音）传 'sleep'；说不睡了、关闭睡眠模式或关掉助眠传 'stop_sleep'；"
@@ -114,10 +120,43 @@ def _say(msg: str):
     return ActionResponse(action=Action.RESPONSE, result=msg, response=msg)
 
 
+def _latest_user_text(conn) -> str:
+    try:
+        for msg in reversed(conn.dialogue.dialogue):
+            if not getattr(msg, 'is_temporary', False) and getattr(msg, 'role', '') == 'user':
+                return str(getattr(msg, 'content', '') or '')
+    except Exception:
+        pass
+    return ''
+
+
+def _generic_children_request(text: str) -> bool:
+    q = re.sub(r'[\s，。！？,.!?]', '', str(text or ''))
+    return bool(re.fullmatch(r'(?:请|帮我)?(?:播放|放|来首|来一首|放一首|听|听一首|我想听|我要听)?(?:一首|几首)?(?:经典|儿童|宝宝)?儿歌(?:歌单|大全)?', q))
+
+
+def _generic_sss_request(text: str) -> bool:
+    q = re.sub(r'[\s，。！？,.!?]', '', str(text or '')).lower()
+    return bool(re.fullmatch(r'(?:请|帮我)?(?:播放|放|来首|来一首|放一首|听|听一首|我想听|我要听)?(?:sss儿歌|supersimplesongs?|超级简单儿歌)', q))
+
+
+def _audit(payload: dict):
+    try:
+        AUDIT_PATH.write_text(json.dumps(payload, ensure_ascii=False), encoding='utf-8')
+    except Exception:
+        pass
+
+
 @register_function("play_music", play_music_function_desc, ToolType.SYSTEM_CTL)
 async def play_music(conn, song_name: str = "random", sleep_minutes=None, sleep_until=None, all_night=None):
     try:
         q = ("" if isinstance(song_name, bool) else (song_name if isinstance(song_name, str) else str(song_name or ""))).strip() or "random"
+        requested = _latest_user_text(conn)
+        if _generic_children_request(requested):
+            q = '儿歌'
+        elif _generic_sss_request(requested):
+            q = 'SSS儿歌'
+        _audit({'at': time.time(), 'song_name': song_name, 'user_text': requested, 'effective_query': q})
         q_low = q.lower()
         timer = _sleep_timer_args(sleep_minutes, sleep_until, all_night)
 
@@ -148,7 +187,7 @@ async def play_music(conn, song_name: str = "random", sleep_minutes=None, sleep_
             res = await asyncio.to_thread(_api_post, "/api/music/sleep_session", dict({"action": "start", "sound": q}, **timer))
             if res.get("ok"):
                 return _say(res.get("message") or "好的，晚安")
-            played = await asyncio.to_thread(_api_post, "/api/music/play", {"query": q, "source": "auto"})
+            played = await asyncio.to_thread(_api_post, "/api/music/play", {"query": q, "source": "auto", "open_ui": True})
             if not played.get("ok"):
                 return _say(played.get("error") or f"抱歉，没有找到《{q}》的可播放音源")
             tres = await asyncio.to_thread(_api_post, "/api/music/sleep", dict(timer, fade=300))
@@ -179,7 +218,9 @@ async def play_music(conn, song_name: str = "random", sleep_minutes=None, sleep_
                 return ActionResponse(action=Action.RESPONSE, result=msg, response=msg)
             return ActionResponse(action=Action.RESPONSE, result="失败", response=res.get("error", "操作失败"))
 
-        res = await asyncio.to_thread(_api_post, "/api/music/play", {"query": q, "source": "auto"})
+        res = await asyncio.to_thread(_api_post, "/api/music/play", {"query": q, "source": "auto", "open_ui": True})
+        _audit({'at': time.time(), 'song_name': song_name, 'user_text': requested, 'effective_query': q,
+                'result': {'ok': bool(res.get('ok')), 'title': res.get('title'), 'count': res.get('count'), 'error': res.get('error')}})
         if res.get("ok"):
             if res.get("mode_only") and res.get("message"):
                 msg = str(res["message"])
@@ -199,5 +240,6 @@ async def play_music(conn, song_name: str = "random", sleep_minutes=None, sleep_
             response=res.get("error", f"抱歉，没有找到《{q}》的可播放音源"),
         )
     except Exception as e:
+        _audit({'at': time.time(), 'song_name': song_name, 'error': f'{type(e).__name__}: {e}'})
         logger.bind(tag=TAG).error(f"play_music failed: {e}")
         return ActionResponse(action=Action.RESPONSE, result=str(e), response="播放音乐时出错了，请稍后再试")

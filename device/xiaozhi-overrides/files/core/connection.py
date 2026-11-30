@@ -10,6 +10,8 @@ import asyncio
 import threading
 import traceback
 import subprocess
+import urllib.error
+import urllib.request
 import websockets
 import opuslib_next
 import numpy as np
@@ -50,6 +52,41 @@ from core.agent import chat_history, llm_router
 
 
 TAG = __name__
+
+_MUSIC_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _forced_builtin_music_query(text) -> str:
+    q = re.sub(r'[\s，。！？,.!?]', '', str(text or '')).lower()
+    if re.fullmatch(r'(?:请|帮我)?(?:播放|放|来首|来一首|放一首|听|听一首|我想听|我要听)?(?:一首|几首)?(?:经典|儿童|宝宝)?儿歌(?:歌单|大全)?', q):
+        return '儿歌'
+    if re.fullmatch(r'(?:请|帮我)?(?:播放|放|来首|来一首|放一首|听|听一首|我想听|我要听)?(?:sss儿歌|supersimplesongs?|超级简单儿歌)', q):
+        return 'SSS儿歌'
+    return ''
+
+
+def _play_local_builtin_music(query: str) -> ActionResponse:
+    try:
+        req = urllib.request.Request(
+            'http://127.0.0.1:8091/api/music/play',
+            data=json.dumps({'query': query, 'open_ui': True}, ensure_ascii=False).encode('utf-8'),
+            headers={'Content-Type': 'application/json'},
+            method='POST',
+        )
+        with _MUSIC_OPENER.open(req, timeout=12) as resp:
+            data = json.loads(resp.read(131072).decode('utf-8', errors='replace'))
+        if isinstance(data, dict) and data.get('ok'):
+            title = str(data.get('title') or query)
+            artist = str(data.get('artist') or '')
+            artist_part = f'{artist}的' if artist else ''
+            msg = f'好的，正在播放{artist_part}《{title}》。'
+            return ActionResponse(action=Action.RESPONSE, result=msg, response=msg)
+        error = data.get('error') if isinstance(data, dict) else ''
+        msg = str(error or '没有找到可播放的儿歌')
+        return ActionResponse(action=Action.ERROR, result=msg, response=msg)
+    except Exception as exc:
+        msg = f'播放儿歌失败：{type(exc).__name__}'
+        return ActionResponse(action=Action.ERROR, result=msg, response=msg)
 
 auto_import_modules("plugins_func.functions")
 
@@ -775,6 +812,27 @@ class ConnectionHandler:
                 role="assistant", content="再见，下次再聊~", is_temporary=True,
             ))
 
+        # 示例3：明确的播放动作必须调用工具，不能只口头答应
+        if "play_music" in tool_names:
+            music_id = "fewshot_music_001"
+            self.dialogue.put(Message(role="user", content="播放儿歌", is_temporary=True))
+            self.dialogue.put(Message(
+                role="assistant",
+                tool_calls=[{
+                    "id": music_id,
+                    "function": {"arguments": '{"song_name":"儿歌"}', "name": "play_music"},
+                    "type": "function", "index": 0,
+                }],
+                is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="tool", tool_call_id=music_id,
+                content="已开始播放经典儿歌", is_temporary=True,
+            ))
+            self.dialogue.put(Message(
+                role="assistant", content="好的，正在播放经典儿歌。", is_temporary=True,
+            ))
+
         self.logger.bind(tag=TAG).debug("已注入工具调用 few-shot 示例")
 
     def _init_report_threads(self):
@@ -1458,6 +1516,7 @@ class ConnectionHandler:
 
                 # 收集所有工具调用的 Future
                 futures_with_data = []
+                forced_music_query = _forced_builtin_music_query(query)
                 for tool_call_data in tool_calls_list:
                     self.logger.bind(tag=TAG).debug(
                         f"function_name={tool_call_data['name']}, function_id={tool_call_data['id']}, function_arguments={tool_call_data['arguments']}"
@@ -1467,12 +1526,18 @@ class ConnectionHandler:
                     tool_input = json.loads(tool_call_data.get("arguments") or "{}")
                     enqueue_tool_report(self, tool_call_data['name'], tool_input)
 
-                    future = asyncio.run_coroutine_threadsafe(
-                        self.func_handler.handle_llm_function_call(
-                            self, tool_call_data
-                        ),
-                        self.loop,
-                    )
+                    if forced_music_query and tool_call_data['name'] in ('play_music', 'self.music.play', 'self_music_play'):
+                        future = asyncio.run_coroutine_threadsafe(
+                            asyncio.to_thread(_play_local_builtin_music, forced_music_query),
+                            self.loop,
+                        )
+                    else:
+                        future = asyncio.run_coroutine_threadsafe(
+                            self.func_handler.handle_llm_function_call(
+                                self, tool_call_data
+                            ),
+                            self.loop,
+                        )
                     futures_with_data.append((future, tool_call_data, tool_input))
 
                 # 工具调用超时时间，可配置，默认30秒

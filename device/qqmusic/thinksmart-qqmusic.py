@@ -122,6 +122,116 @@ SLEEP_PLAYLISTS = (             # checked 11-12: most of their songs play with t
     {'id': '7275679373', 'name': '睡前轻音乐', 'desc': '舒缓纯音乐 · 放松入睡'},
     {'id': '7333764360', 'name': '钢琴摇篮曲', 'desc': '森林童谣钢琴版 · 哄孩子睡'},
 )
+CHILDREN_PLAYLIST_NAME = '3岁以内儿歌精选'
+CHILDREN_PLAYLIST_ID = 'builtin_kids'
+SSS_PLAYLIST_NAME = 'SSS儿歌'
+SSS_PLAYLIST_ID = 'builtin_sss'
+CHILDREN_PLAYLIST = (
+    {'mid': '003zp2zY0EvfQg', 'title': '两只老虎', 'artist': '儿歌多多/小呱呱乐队', 'duration': 130},
+    {'mid': '002MicCm2pZIuc', 'title': '小星星', 'artist': '儿歌多多', 'duration': 80},
+    {'mid': '001ziBbM4Nab6D', 'title': '数鸭子', 'artist': '贝乐虎儿歌', 'duration': 111},
+    {'mid': '000kMJrv1TcIeV', 'title': '小兔子乖乖', 'artist': '宝宝巴士', 'duration': 93},
+    {'mid': '0004Izz42XmRps', 'title': '拔萝卜', 'artist': '贝乐虎儿歌', 'duration': 107},
+    {'mid': '000h2ubd4Bcs2s', 'title': '找朋友', 'artist': '儿歌多多/小呱呱乐队', 'duration': 67},
+    {'mid': '0029R64J1LpWrk', 'title': '丢手绢', 'artist': '贝乐虎儿歌', 'duration': 86},
+    {'mid': '001yTCF326Sfso', 'title': '世上只有妈妈好', 'artist': '儿歌多多', 'duration': 75},
+    {'mid': '0034zo8q2j4vhK', 'title': '让我们荡起双桨', 'artist': '儿歌', 'duration': 142},
+    {'mid': '0025P1kf4bT8mA', 'title': '蜗牛与黄鹂鸟', 'artist': '儿歌多多', 'duration': 103},
+    {'mid': '00342EiO2F2bep', 'title': '采蘑菇的小姑娘', 'artist': '贝乐虎儿歌', 'duration': 94},
+    {'mid': '0037VpIE16C4At', 'title': '小燕子', 'artist': '儿歌', 'duration': 142},
+    {'mid': '0000EjUT4Gke4C', 'title': '一分钱', 'artist': '儿歌', 'duration': 131},
+    {'mid': '003VfDoE2WAIWt', 'title': '春天在哪里', 'artist': '儿歌多多/小呱呱乐队', 'duration': 89},
+    {'mid': '001hBK2J2j9YcU', 'title': '上学歌', 'artist': '儿歌多多', 'duration': 70},
+    {'mid': '000fyfuS4TjFnE', 'title': '粉刷匠', 'artist': '儿歌多多', 'duration': 92},
+    {'mid': '003sMLxC4a4Oyj', 'title': '小毛驴', 'artist': '儿歌多多', 'duration': 159},
+    {'mid': '003VXRfT3OreuJ', 'title': '三字经', 'artist': '宝宝巴士', 'duration': 106},
+    {'mid': '001nizHR0G0hK7', 'title': '小蜜蜂', 'artist': '儿歌', 'duration': 61},
+    {'mid': '004Jhx6g2bCYIJ', 'title': '打电话', 'artist': '宝宝巴士', 'duration': 96},
+    {'mid': '003RJpfY3LZvXh', 'title': '小螺号', 'artist': '贝乐虎儿歌', 'duration': 105},
+    {'mid': '0043WIjW4PupKM', 'title': '泥娃娃', 'artist': '贝乐虎儿歌', 'duration': 101},
+    {'mid': '00399VnL0v9ZMD', 'title': '一只哈巴狗', 'artist': '宝宝巴士', 'duration': 102},
+    {'mid': '003WADwd0vxL8h', 'title': '小白兔白又白', 'artist': '贝乐虎儿歌', 'duration': 60},
+    {'mid': '003cGBOe46bZ0W', 'title': '小老鼠上灯台', 'artist': '儿歌多多/小呱呱乐队', 'duration': 64},
+    {'mid': '0042bYvJ2LJ6q4', 'title': '摇啊摇', 'artist': '儿歌', 'duration': 99},
+    {'mid': '003cKj8V1njARt', 'title': '小手拍拍', 'artist': '贝乐虎儿歌', 'duration': 126},
+    {'mid': '001sZNxU4ElOW0', 'title': '幸福拍手歌', 'artist': '儿歌多多/小呱呱乐队', 'duration': 87},
+    {'mid': '004FS2If2iD55a', 'title': '好宝宝', 'artist': '儿童歌曲', 'duration': 146},
+    {'mid': '003E8Pqg2sVp7h', 'title': '宝贝宝贝', 'artist': '李昕融/樊桐舟/李凯稠', 'duration': 200},
+    {'mid': '001kfPmC2x5OYA', 'title': '小跳蛙', 'artist': '贝乐虎儿歌', 'duration': 158},
+    {'mid': '002Gea6o3IfVaq', 'title': '爱我你就抱抱我', 'artist': '贝乐虎儿歌', 'duration': 121},
+    {'mid': '004E3Y8o1dh3CC', 'title': '爸爸妈妈听我说', 'artist': '儿歌多多/小呱呱乐队', 'duration': 118},
+    {'mid': '001kCQF50UH38G', 'title': '听我说谢谢你', 'artist': '天使童声合唱团', 'duration': 186},
+    {'mid': '003VmqLC1d4sHo', 'title': '小乌龟', 'artist': '贝乐虎儿歌', 'duration': 82},
+    {'mid': '002J7MYZ1uxLIp', 'title': '母鸭带小鸭', 'artist': '儿歌多多', 'duration': 82},
+    {'mid': '002v2RUJ22VWiB', 'title': '玩具进行曲', 'artist': '儿童歌曲', 'duration': 62},
+    {'mid': '004S40HK1bGAbJ', 'title': '摇篮曲', 'artist': '儿歌多多', 'duration': 127},
+    {'mid': '004cnKOB48OM5n', 'title': '晚安喵', 'artist': '叫我千芊', 'duration': 102},
+    {'mid': '001K5jBj41pw5S', 'title': '大头儿子小头爸爸', 'artist': '贝乐虎儿歌', 'duration': 89},
+    {'mid': '00346UG52Kxs29', 'title': '小雨伞', 'artist': '贝瓦儿歌', 'duration': 69},
+    {'mid': '004cqrJf19YjeA', 'title': '小鱼吐泡泡', 'artist': '儿歌宝贝', 'duration': 110},
+)
+SSS_PLAYLIST = (
+    {'mid': '003fkZlt45VjE2', 'title': 'Clean up!', 'artist': 'Super Simple Songs', 'duration': 93},
+    {'mid': '0022hYXx3z0wW4', 'title': 'Days of the Week', 'artist': 'Super Simple Songs', 'duration': 52},
+    {'mid': '000rZO0q3Ts5cP', 'title': 'Little Snowflake', 'artist': 'Super Simple Songs', 'duration': 133},
+    {'mid': '004Zrwh33Th5sk', 'title': 'The Pinocchio', 'artist': 'Super Simple Songs', 'duration': 188},
+    {'mid': '00003dLJ0ozK4L', 'title': 'Hickory Dickory...Crash', 'artist': 'Super Simple Songs', 'duration': 165},
+    {'mid': '000CrMH53RWZ4m', 'title': 'Seven Steps', 'artist': 'Super Simple Songs', 'duration': 116},
+    {'mid': '0003rjku1kBa0C', 'title': '10 Little Fishies', 'artist': 'Super Simple Songs', 'duration': 185},
+    {'mid': '000M1jG82xDGEE', 'title': 'One Potato, Two Potatoes', 'artist': 'Super Simple Songs', 'duration': 80},
+    {'mid': '002yVJd72XbOPv', 'title': 'The Alphabet Chant', 'artist': 'Super Simple Songs', 'duration': 104},
+    {'mid': '001mGUKa1PPmSv', 'title': 'After a While, Crocodile', 'artist': 'Super Simple Songs', 'duration': 46},
+    {'mid': '0005s1jY1YJrxD', 'title': 'One Little Finger', 'artist': 'Super Simple Songs', 'duration': 132},
+    {'mid': '003VvmJS0yihG4', 'title': '10 Little Tractors', 'artist': 'Super Simple Songs', 'duration': 116},
+    {'mid': '000RLGqG2LvPHM', 'title': 'Twinkle Twinkle Little Star', 'artist': 'Super Simple Songs', 'duration': 105},
+    {'mid': '001avc8W3zVHlE', 'title': 'Five Little Monkeys', 'artist': 'Super Simple Songs', 'duration': 127},
+    {'mid': '001gemex44e5sU', 'title': "If You're Happy and You Know It", 'artist': 'Super Simple Songs', 'duration': 92},
+    {'mid': '002NaX5c4dIVbj', 'title': 'I See Something Blue', 'artist': 'Super Simple Songs', 'duration': 174},
+    {'mid': '000cuKpW1sPQ8E', 'title': 'Walking Walking', 'artist': 'Super Simple Songs', 'duration': 93},
+    {'mid': '0039S9Tg2U3srl', 'title': 'Rock Scissors Paper #3', 'artist': 'Super Simple Songs', 'duration': 108},
+    {'mid': '003JKN6X0Dx4e0', 'title': 'My Happy Song', 'artist': 'Super Simple Songs', 'duration': 232},
+    {'mid': '0011dbrQ0EIWqb', 'title': 'Who Took The Cookie?', 'artist': 'Super Simple Songs', 'duration': 142},
+    {'mid': '004XkoSG3NOywi', 'title': 'My Yellow Car', 'artist': 'Super Simple Songs', 'duration': 170},
+    {'mid': '000j1Qcd2XZqEJ', 'title': 'Are You Hungry?', 'artist': 'Super Simple Songs', 'duration': 112},
+    {'mid': '003rdDfe1NciS7', 'title': 'Count & Move', 'artist': 'Super Simple Songs', 'duration': 69},
+    {'mid': '003MDwaF0kc6mh', 'title': 'The Farmer in the Dell', 'artist': 'Super Simple Songs', 'duration': 99},
+    {'mid': '001pNAYP4Y1CsA', 'title': 'Me!', 'artist': 'Super Simple Songs', 'duration': 202},
+    {'mid': '0000cySR2KlmE7', 'title': 'Down in the Deep Blue Sea', 'artist': 'Super Simple Songs', 'duration': 119},
+    {'mid': '000nnh8E2X0U26', 'title': "What's Your Name?", 'artist': 'Super Simple Songs', 'duration': 87},
+    {'mid': '001362pV2i7b57', 'title': '10 Little Sailboats', 'artist': 'Super Simple Songs', 'duration': 118},
+    {'mid': '002HleIk3Itekm', 'title': 'Jack & Jill', 'artist': 'Super Simple Songs', 'duration': 99},
+    {'mid': '002mCzfx4gJPBG', 'title': 'Mystery Box', 'artist': 'Super Simple Songs', 'duration': 79},
+    {'mid': '001u7Tob2F05bi', 'title': 'Butterfly Ladybug Bumblebee', 'artist': 'Super Simple Songs', 'duration': 187},
+    {'mid': '0024Guxe4NpZ0I', 'title': 'Down In The Bay', 'artist': 'Super Simple Songs', 'duration': 152},
+    {'mid': '001NI4GB3ZwWpJ', 'title': '10 Little Dinosaurs #2', 'artist': 'Super Simple Songs', 'duration': 125},
+    {'mid': '001qT6Ap4HcvEP', 'title': 'Alice the Camel', 'artist': 'Super Simple Songs', 'duration': 115},
+    {'mid': '000ZySOk243TG7', 'title': 'Counting Bananas', 'artist': 'Super Simple Songs', 'duration': 83},
+)
+CHILDREN_VOICE_ALIASES = {
+    '儿歌', '儿歌歌单', '儿童歌曲', '儿童歌曲歌单', '宝宝儿歌', '经典儿歌', '儿歌精选', '儿童歌',
+    '小孩儿歌', '儿歌大全', '3岁以内儿歌', '三岁以内儿歌', '低龄儿歌', '婴幼儿儿歌',
+}
+SSS_VOICE_ALIASES = {'sss儿歌', 'super simple songs', 'super simple song', '超级简单儿歌', 'sss英文儿歌'}
+
+
+def children_playlist_tracks() -> list:
+    source = f'QQ音乐·{CHILDREN_PLAYLIST_NAME}'
+    return [
+        dict(t, media_mid=t['mid'], source=source, quality='AAC 极高音质', is_local=False,
+             headers={'User-Agent': UA, 'Referer': 'https://y.qq.com/'})
+        for t in CHILDREN_PLAYLIST
+    ]
+
+
+def sss_playlist_tracks() -> list:
+    source = f'QQ音乐·{SSS_PLAYLIST_NAME}'
+    return [
+        dict(t, media_mid=t['mid'], source=source, quality='AAC 极高音质', is_local=False,
+             headers={'User-Agent': UA, 'Referer': 'https://y.qq.com/'})
+        for t in SSS_PLAYLIST
+    ]
+
+
 SLEEP_COMBOS = (               # 11-12 (Product spec): every sleep sound's matching second layer: main, layer, share, name
     ('rain', 'fireplace', 0.40, '雨夜壁炉'),
     ('waves', 'singing_bowl', 0.35, '深度入眠'),
@@ -1604,6 +1714,72 @@ def qq_search(query: str, limit: int = 25, page: int = 1) -> list:
     except Exception as e:
         log.warning('qq_search error: %s', e)
         return []
+
+
+_CHILD_BRANDS = (
+    ('Super Simple Songs', 100), ('贝乐虎', 90), ('宝宝巴士', 85), ('贝瓦', 75), ('儿歌多多', 70),
+    ('火火兔', 65), ('兔小贝', 60), ('儿童歌曲', 50), ('儿歌', 40),
+)
+_BAD_SONG_VERSION_RE = re.compile(r'(dj|串烧|伴奏|翻唱|remix|舞曲|慢摇|广场舞|纯音乐|钢琴版|片段|试听)', re.I)
+
+
+def rank_song_candidates(query: str, tracks: list) -> list:
+    """Prefer exact titles and established children's-music editions over obscure/DJ covers.
+
+    QQ Music's public search response does not expose a reliable play-count field. This quality
+    score is therefore an explicit proxy, never presented as a measured listening count.
+    """
+    rows = [x for x in tracks if isinstance(x, dict)] if isinstance(tracks, list) else []
+    target = re.sub(r'[\s，。！？,.!?《》"\'“”]', '', str(query or '')).lower()
+    for suffix in ('儿童歌曲', '宝宝儿歌', '儿歌', '完整版'):
+        if target.endswith(suffix) and len(target) > len(suffix):
+            target = target[:-len(suffix)]
+
+    def score(pair):
+        index, track = pair
+        title = re.sub(r'\s+', '', str(track.get('title') or '')).lower()
+        artist = str(track.get('artist') or '')
+        value = -index
+        if title == target:
+            value += 240
+        elif target and target in title:
+            value += 80
+        brand = max((weight for name, weight in _CHILD_BRANDS if name in artist), default=0)
+        value += brand
+        if _BAD_SONG_VERSION_RE.search(str(track.get('title') or '')):
+            value -= 260
+        duration = track.get('duration')
+        if type(duration) in (int, float) and math.isfinite(duration):
+            if 45 <= duration <= 180:
+                value += 24
+            elif duration > 300:
+                value -= 40
+        return value
+
+    return [track for _, track in sorted(enumerate(rows), key=score, reverse=True)]
+
+
+def select_song_candidates(query: str, tracks: list) -> list:
+    """Return one best edition for an exact song query, or unique titles for broader searches."""
+    ranked = rank_song_candidates(query, tracks)
+    target = re.sub(r'[\s，。！？,.!?《》"\'“”]', '', str(query or '')).lower()
+    for suffix in ('儿童歌曲', '宝宝儿歌', '儿歌', '完整版'):
+        if target.endswith(suffix) and len(target) > len(suffix):
+            target = target[:-len(suffix)]
+    if target:
+        exact = [x for x in ranked if re.sub(r'\s+', '', str(x.get('title') or '')).lower() == target]
+        if exact:
+            return exact[:1]
+    out, seen = [], set()
+    for track in ranked:
+        key = re.sub(r'\s+', '', str(track.get('title') or '')).lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(track)
+        if len(out) >= 20:
+            break
+    return out
 
 
 _SMARTBOX_CACHE = {}
@@ -5181,7 +5357,42 @@ class QQMusicEngine:
             'count': len(tracks),
         }
 
-    def play_query(self, query: str, source: str = 'auto'):
+    def play_children_playlist(self, shuffle: bool = False, open_ui: bool = False):
+        """Prefer a personal QQ playlist named 儿歌/儿童歌曲, then use the built-in classics."""
+        tracks = []
+        source = f'QQ音乐·{CHILDREN_PLAYLIST_NAME}'
+        try:
+            for pl in qq_user_playlists():
+                name = str(pl.get('name') or '').replace('🎵', '').strip().lower()
+                if not name or not any(k in name for k in ('儿歌', '儿童歌曲', '宝宝歌')):
+                    continue
+                tracks = qq_playlist_tracks(pl.get('id'), 160)
+                if tracks:
+                    source = f"QQ音乐·我的歌单「{name}」"
+                    break
+        except Exception as e:
+            log.warning('Children playlist lookup failed (%s); using built-in list', type(e).__name__)
+        if not tracks:
+            tracks = children_playlist_tracks()
+            for track in tracks:
+                track['source'] = source
+            playable = _qq_playable_tracks(tracks)
+            if playable:
+                tracks = playable
+        if shuffle and len(tracks) > 1:
+            random.shuffle(tracks)
+        return self.play_tracks(tracks, 0, open_ui=open_ui)
+
+    def play_sss_playlist(self, shuffle: bool = False, open_ui: bool = False):
+        tracks = sss_playlist_tracks()
+        playable = _qq_playable_tracks(tracks)
+        if playable:
+            tracks = playable
+        if shuffle and len(tracks) > 1:
+            random.shuffle(tracks)
+        return self.play_tracks(tracks, 0, open_ui=open_ui)
+
+    def play_query(self, query: str, source: str = 'auto', open_ui: bool = False):
         if isinstance(query, (int, float)) and not isinstance(query, bool):
             query = str(query)
         raw_q = (query if isinstance(query, str) else '').strip()
@@ -5251,10 +5462,15 @@ class QQMusicEngine:
             '请帮我', '帮我', '用qq音乐', '用QQ音乐', '在QQ音乐',
             '切换为', '切换成', '切成', '设为', '设置成', '设置', '改成', '改为',
             '开启', '打开', '播放', '放一首', '放首', '来一首', '来首',
-            '放点', '来点', '播点', '放个', '来个', '听点', '我想听', '听一下', '听听',
+            '放点', '来点', '播点', '放个', '来个', '听点', '我想听', '我要听', '给我放',
+            '听一下', '听听',
         ):
             if q.lower().startswith(p.lower()):
                 q = q[len(p):].strip()
+        if q.lower() in CHILDREN_VOICE_ALIASES:
+            return self.play_children_playlist(shuffle=(matched_mode == 'shuffle' or '随机' in raw_q), open_ui=open_ui)
+        if q.lower() in SSS_VOICE_ALIASES:
+            return self.play_sss_playlist(shuffle=(matched_mode == 'shuffle' or '随机' in raw_q), open_ui=open_ui)
         if matched_mode and q in ('', '模式', '播放模式'):
             with self._lock:
                 has_q = bool(self.queue)
@@ -5318,7 +5534,7 @@ class QQMusicEngine:
             if matched_radio_id:
                 shuf_r = ('随机' in raw_q or '随便' in raw_q or '换一批' in raw_q)
                 rst_r = ('从头' in raw_q or '第一集' in raw_q or '第1集' in raw_q)
-                return self.play_radio(matched_radio_id, shuffle=shuf_r, restart=rst_r)
+                return self.play_radio(matched_radio_id, shuffle=shuf_r, restart=rst_r, open_ui=open_ui)
 
         if 'u盘' in raw_ql or '本地' in raw_ql:
             lq = re.sub(r'^(?:里的|里|的)+', '', re.sub(r'(?i)u盘|本地', '', q).strip()).strip()
@@ -5328,7 +5544,7 @@ class QQMusicEngine:
             if loc:
                 if '随机' in raw_q or '随便' in raw_q or 'random' in raw_ql:
                     random.shuffle(loc)
-                return self.play_tracks(loc, 0)
+                return self.play_tracks(loc, 0, open_ui=open_ui)
 
         if any(k in raw_ql for k in ('我喜欢', '收藏', '我的歌单', 'kpop', '好听', '纯音乐', '娜娜', '最近爱听', '歌单')):
             pls = qq_user_playlists()
@@ -5339,13 +5555,13 @@ class QQMusicEngine:
                     if tracks:
                         if '随机' in raw_q or '随便' in raw_q or 'random' in raw_ql:
                             random.shuffle(tracks)
-                        return self.play_tracks(tracks, 0)
+                        return self.play_tracks(tracks, 0, open_ui=open_ui)
             if pls and any(k in raw_ql for k in ('我喜欢', '收藏', '我的歌单')):
                 tracks = qq_playlist_tracks(pls[0]['id'])
                 if tracks:
                     if '随机' in raw_q or '随便' in raw_q or 'random' in raw_ql:
                         random.shuffle(tracks)
-                    return self.play_tracks(tracks, 0)
+                    return self.play_tracks(tracks, 0, open_ui=open_ui)
 
         toplist_map = {
             '热歌': 26, '热歌榜': 26,
@@ -5367,12 +5583,12 @@ class QQMusicEngine:
             if tracks:
                 if '随机' in raw_q or '随便' in raw_q or 'random' in raw_ql:
                     random.shuffle(tracks)
-                return self.play_tracks(tracks, 0)
+                return self.play_tracks(tracks, 0, open_ui=open_ui)
 
-        tracks = qq_search(q, limit=20)
+        tracks = select_song_candidates(q, qq_search(q, limit=20))
         if not tracks:
             return {'ok': False, 'error': f'未在 QQ 音乐找到「{q}」'}
-        return self.play_tracks(tracks, 0)
+        return self.play_tracks(tracks, 0, open_ui=open_ui)
 
     def seek(self, sec: float):
         if isinstance(sec, bool):
@@ -6511,7 +6727,7 @@ def make_app() -> web.Application:
     async def play(req):
         body = await _json_body(req)
         res = await asyncio.get_running_loop().run_in_executor(
-            None, engine.play_query, body.get('query', ''), body.get('source', 'auto')
+            None, engine.play_query, body.get('query', ''), body.get('source', 'auto'), bool(body.get('open_ui'))
         )
         return web.json_response(res)
 
@@ -6695,12 +6911,21 @@ def make_app() -> web.Application:
             loop.run_in_executor(None, qq_user_playlists),
             loop.run_in_executor(None, search_local, ''),
         )
-        return web.json_response({'ok': True, 'playlists': pls, 'usb_tracks': usb})
+        builtin = {'id': CHILDREN_PLAYLIST_ID, 'name': f'🎵 {CHILDREN_PLAYLIST_NAME}',
+                   'count': len(CHILDREN_PLAYLIST), 'cover': ''}
+        sss = {'id': SSS_PLAYLIST_ID, 'name': f'🎵 {SSS_PLAYLIST_NAME}',
+               'count': len(SSS_PLAYLIST), 'cover': ''}
+        return web.json_response({'ok': True, 'playlists': [builtin, sss] + pls, 'usb_tracks': usb})
 
     async def playlist_tracks(req):
         body = await _json_body(req)
+        pl_id = str(body.get('id', ''))
+        if pl_id == CHILDREN_PLAYLIST_ID:
+            return web.json_response({'ok': True, 'tracks': children_playlist_tracks()})
+        if pl_id == SSS_PLAYLIST_ID:
+            return web.json_response({'ok': True, 'tracks': sss_playlist_tracks()})
         tracks = await asyncio.get_running_loop().run_in_executor(
-            None, qq_playlist_tracks, str(body.get('id', ''))
+            None, qq_playlist_tracks, pl_id
         )
         return web.json_response({'ok': True, 'tracks': tracks})
 

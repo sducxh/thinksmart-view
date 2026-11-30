@@ -122,6 +122,68 @@ class TestRadioCatalogHygieneAndVoice(unittest.TestCase):
         af_song = qm_mod._build_audio_filter({'mid': 'abc', 'radio_id': ''}, 'hifi')
         self.assertNotIn('acompressor', af_song)
 
+    def test_children_voice_playlist_prefers_account_and_has_builtin_fallback(self):
+        engine = mock.Mock()
+        account_tracks = [{'mid': 'child1', 'title': '我的儿歌', 'artist': '测试'}]
+        with mock.patch.object(qm_mod, 'qq_user_playlists', return_value=[{'id': 'p1', 'name': '🎵 宝宝儿歌'}]), \
+             mock.patch.object(qm_mod, 'qq_playlist_tracks', return_value=account_tracks):
+            qm_mod.QQMusicEngine.play_children_playlist(engine)
+        engine.play_tracks.assert_called_once_with(account_tracks, 0, open_ui=False)
+
+        engine = mock.Mock()
+        with mock.patch.object(qm_mod, 'qq_user_playlists', return_value=[]), \
+             mock.patch.object(qm_mod, '_qq_playable_tracks', return_value=[]):
+            qm_mod.QQMusicEngine.play_children_playlist(engine)
+        tracks, index = engine.play_tracks.call_args.args
+        self.assertEqual(index, 0)
+        self.assertEqual(len(tracks), len(qm_mod.CHILDREN_PLAYLIST))
+        self.assertGreaterEqual(len(tracks), 40)
+        self.assertEqual(len({x['mid'] for x in tracks}), len(tracks))
+        self.assertEqual(len({x['title'] for x in tracks}), len(tracks))
+        self.assertEqual(tracks[0]['title'], '两只老虎')
+        self.assertEqual(tracks[0]['source'], f'QQ音乐·{qm_mod.CHILDREN_PLAYLIST_NAME}')
+
+        engine = mock.Mock()
+        engine.play_children_playlist.return_value = {'ok': True}
+        result = qm_mod.QQMusicEngine.play_query(engine, '播放儿歌', open_ui=True)
+        self.assertEqual(result, {'ok': True})
+        engine.play_children_playlist.assert_called_once_with(shuffle=False, open_ui=True)
+
+    def test_same_name_song_ranking_prefers_exact_established_child_edition(self):
+        tracks = [
+            {'mid': 'dj', 'title': '采蘑菇的小姑娘 (DJ版)', 'artist': '儿歌多多', 'duration': 120},
+            {'mid': 'good', 'title': '采蘑菇的小姑娘', 'artist': '贝乐虎儿歌', 'duration': 94},
+            {'mid': 'cover', 'title': '采蘑菇的小姑娘（伴奏）', 'artist': '未知', 'duration': 100},
+            {'mid': 'long', 'title': '采蘑菇的小姑娘', 'artist': '杨烁/摩奇拉Mokila', 'duration': 218},
+        ]
+        ranked = qm_mod.rank_song_candidates('采蘑菇的小姑娘', tracks)
+        self.assertEqual(ranked[0]['mid'], 'good')
+        self.assertEqual(ranked[-1]['mid'], 'cover')
+        selected = qm_mod.select_song_candidates('采蘑菇的小姑娘', tracks)
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]['mid'], 'good')
+
+    def test_sss_playlist_is_unique_visible_and_voice_routable(self):
+        tracks = qm_mod.sss_playlist_tracks()
+        self.assertGreaterEqual(len(tracks), 30)
+        self.assertEqual(len({x['mid'] for x in tracks}), len(tracks))
+        self.assertEqual(len({x['title'] for x in tracks}), len(tracks))
+        self.assertTrue(all(x.get('artist') == 'Super Simple Songs' for x in tracks))
+
+        engine = mock.Mock()
+        with mock.patch.object(qm_mod, '_qq_playable_tracks', return_value=[]):
+            qm_mod.QQMusicEngine.play_sss_playlist(engine, open_ui=True)
+        played, index = engine.play_tracks.call_args.args
+        self.assertEqual(index, 0)
+        self.assertEqual(len(played), len(tracks))
+        self.assertIs(engine.play_tracks.call_args.kwargs['open_ui'], True)
+
+        engine = mock.Mock()
+        engine.play_sss_playlist.return_value = {'ok': True}
+        result = qm_mod.QQMusicEngine.play_query(engine, '播放SSS儿歌', open_ui=True)
+        self.assertEqual(result, {'ok': True})
+        engine.play_sss_playlist.assert_called_once_with(shuffle=False, open_ui=True)
+
 
 class TestRadioHttpResumeClearAndLoopGuardSilent(AioHTTPTestCase):
     async def get_application(self):
