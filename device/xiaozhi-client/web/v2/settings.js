@@ -2,7 +2,7 @@
 // 一栏打开时才去读（GET /api/settings?part=…），改一项存一项（POST /api/settings），界面先变、没存上再变回来。
 // 亮度、主题、音量、熄屏、Wi-Fi、蓝牙、AirPlay、清除、关机、对话在 app.js 里。
 (() => {
-  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', clock: 'clock', sys: 'system', display: 'apps' };
+  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', clock: ['clock', 'chime'], sys: 'system', display: 'apps' };
   const D = {};            // last known values per part: assistant, voice, music, home, study, system
   const loadedAt = {};
   const pending = {};      // part -> { values, timer }: changes waiting to be sent
@@ -41,7 +41,7 @@
       return { ok: false, error: '没有响应，稍后再试' };
     } finally { clearTimeout(t); }
   };
-  const take = j => { for (const k of ['assistant', 'voice', 'music', 'home', 'study', 'system', 'clock', 'apps']) if (k in j && (j.ok || j[k] !== null || D[k] === undefined)) D[k] = j[k]; };
+  const take = j => { for (const k of ['assistant', 'voice', 'music', 'home', 'study', 'system', 'clock', 'chime', 'apps']) if (k in j && (j.ok || j[k] !== null || D[k] === undefined)) D[k] = j[k]; };
 
   const failedPart = {};
   async function load(part, force) {
@@ -461,13 +461,39 @@
     paintClockPreview();
   }
 
+  const CHIME_DAYS = '一二三四五六日';
+  const hmMinutes = value => {
+    const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(value || ''));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : 8 * 60;
+  };
+  const hourStep = (key, value) => `<div class="step"><button type="button" data-c="chime-hour" data-k="${key}" data-d="-1" aria-label="提前一小时">${SIGN[0]}</button><b>${esc(value)}</b><button type="button" data-c="chime-hour" data-k="${key}" data-d="1" aria-label="推后一小时">${SIGN[1]}</button></div>`;
+  function paintChime() {
+    const c = D.chime;
+    if (c === undefined) return;
+    if (!c) return put('chimeBody', down('整点报时'));
+    const days = val('chime', 'weekdays', Array.isArray(c.weekdays) ? c.weekdays : [1, 2, 3, 4, 5, 6, 7]);
+    const start = val('chime', 'start', c.start);
+    const end = val('chime', 'end', c.end);
+    const mode = val('chime', 'mode', c.mode);
+    const policy = val('chime', 'media_policy', c.media_policy);
+    const html = row('整点报时', '每个整点报一次，使用本机离线语音，不经过大模型', sw('chime', 'enabled', c.enabled, '整点报时'))
+      + row('开始时间', '整点开始生效', hourStep('start', start))
+      + row('结束时间', '到达这个整点后停止', hourStep('end', end))
+      + `<div class="rw col"><div class="lb"><b>报时星期</b><span>至少选择一天</span></div><div class="opts seven">${[...CHIME_DAYS].map((label, i) => { const d = i + 1; return `<button type="button" class="${days.includes(d) ? 'on' : ''}" data-c="chime-day" data-v="${d}" aria-pressed="${days.includes(d)}">周${label}</button>`; }).join('')}</div></div>`
+      + row('报时方式', mode === 'voice' ? '钟声后播报「现在时间 X 点整」' : '只播放钟声', seg('chime', 'mode', mode, [['voice', '钟声＋语音'], ['chime', '只听钟声']]))
+      + row('遇到音乐', policy === 'duck' ? '短暂压低音乐，播完自动恢复' : '跳过这次整点报时', seg('chime', 'media_policy', policy, [['duck', '压低音乐'], ['skip', '暂时跳过']]))
+      + row('报时音量', '独立于音乐音量', step('chime', 'volume', c.volume, 0, 100, 5, x => x + '%'))
+      + `<button type="button" class="rw tap" data-c="test-chime"><div class="lb"><b>试听整点报时</b><span>按当前方案立即播放一次，不计入整点记录</span></div><span class="val">试听</span></button>`;
+    put('chimeBody', html);
+  }
+
   function paint() {
     if (!$('settings').classList.contains('on')) return;
     if (cur === 'voice') paintVoice();
     else if (cur === 'weather') paintWeather();
     else if (cur === 'music') paintMusic();
     else if (cur === 'study') paintStudy();
-    else if (cur === 'clock') paintClock();
+    else if (cur === 'clock') { paintClock(); paintChime(); }
     else if (cur === 'sys') paintSys();
     else if (cur === 'display') paintDockApps();
   }
@@ -485,6 +511,27 @@
       const curHidden = val('apps', 'hidden_apps', D.apps.hidden_apps || []);
       const next = curHidden.includes(id) ? curHidden.filter(x => x !== id) : [...curHidden, id];
       change('apps', { hidden_apps: next }, 120);
+    }
+    else if (c === 'chime-hour') {
+      if (!D.chime) return;
+      const now = hmMinutes(val('chime', k, D.chime[k]));
+      const next = ((now + Number(b.dataset.d) * 60) % 1440 + 1440) % 1440;
+      change('chime', { [k]: `${String(Math.floor(next / 60)).padStart(2, '0')}:00` }, 220);
+    } else if (c === 'chime-day') {
+      if (!D.chime) return;
+      const day = Number(b.dataset.v);
+      const days = val('chime', 'weekdays', D.chime.weekdays || []);
+      const next = days.includes(day) ? days.filter(x => x !== day) : [...days, day].sort((x, y) => x - y);
+      if (!next.length) return toast('至少要选择一天');
+      change('chime', { weekdays: next }, 180);
+    } else if (c === 'test-chime') {
+      if (b.dataset.busy === '1') return;
+      b.dataset.busy = '1';
+      (async () => {
+        await flush('chime');
+        const j = await api('/api/settings/chime/test', {});
+        toast(j.ok ? `试听已开始 · ${j.hour} 点报时` : (j.error || '试听失败'), j.ok ? '' : 'error');
+      })().finally(() => { delete b.dataset.busy; });
     }
     else if (c === 'seg') {
       if (p === 'assistant' && k === 'edge_voice') advOpen.edgeVoices = false;
@@ -603,7 +650,7 @@
     if (j && j.ok) {
       take(j);
       const now = Date.now();
-      for (const p of ['assistant', 'home', 'music', 'study', 'system', 'clock', 'apps']) {
+      for (const p of ['assistant', 'home', 'music', 'study', 'system', 'clock', 'chime', 'apps']) {
         if (D[p] !== undefined && D[p] !== null) loadedAt[p] = now;
       }
       paint();

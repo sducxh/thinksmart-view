@@ -79,6 +79,8 @@ SHARE = Path(os.environ.get('HOME_SHARE', '/usr/local/share/thinksmart-home'))
 STATE = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/thinksmart-home'))
 CONFIG_PATH = STATE / 'config.json'
 CLIENT_CONFIG_PATH = Path(os.environ.get('CLIENT_CONFIG_PATH', '/home/ubuntu/.config/thinksmart-client/config.json'))
+CHIME_STATE_PATH = STATE / 'hourly-chime.json'
+STUDY_CONFIG_PATH = Path(os.environ.get('STUDY_CONFIG_PATH', '/var/lib/thinksmart-study/config.json'))
 MSG_PATH = STATE / 'messages.json'
 COUNTDOWN_PATH = STATE / 'countdowns.json'
 HUB_CONFIG = Path('/home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.yaml')
@@ -161,11 +163,91 @@ REMIND_AHEAD_MAX = 8 * 86400
 CALL_FLAG = Path('/run/user/1000/intercom-call-active')
 MIRROR_FLAG = Path('/run/user/1000/uxplay-mirroring-active')
 AUDIO_MIRROR_FLAG = Path('/run/user/1000/uxplay-audio-active')
+
+CHIME_DEFAULTS = {
+    'enabled': False,
+    'start': '08:00',
+    'end': '22:00',
+    'weekdays': [1, 2, 3, 4, 5, 6, 7],
+    'volume': 35,
+    'mode': 'voice',
+    'media_policy': 'duck',
+}
+_HHMM_RE = re.compile(r'^(?:[01]\d|2[0-3]):[0-5]\d$')
 SUNRISE_RUNTIME_PATH = Path('/run/user/1000/thinksmart-sunrise.json')
 
 
 def _media_busy() -> bool:
     return CALL_FLAG.exists() or MIRROR_FLAG.exists() or AUDIO_MIRROR_FLAG.exists()
+
+
+def normalize_chime(value):
+    """A complete, safe hourly-chime setting; malformed stored fields fall back individually."""
+    raw = value if isinstance(value, dict) else {}
+    out = dict(CHIME_DEFAULTS, weekdays=list(CHIME_DEFAULTS['weekdays']))
+    if type(raw.get('enabled')) is bool:
+        out['enabled'] = raw['enabled']
+    for key in ('start', 'end'):
+        v = raw.get(key)
+        if isinstance(v, str) and _HHMM_RE.fullmatch(v):
+            out[key] = v
+    days = raw.get('weekdays')
+    if isinstance(days, list):
+        clean = sorted({d for d in days if type(d) is int and 1 <= d <= 7})
+        if clean:
+            out['weekdays'] = clean
+    if type(raw.get('volume')) is int and 0 <= raw['volume'] <= 100:
+        out['volume'] = raw['volume']
+    if raw.get('mode') in ('chime', 'voice'):
+        out['mode'] = raw['mode']
+    if raw.get('media_policy') in ('skip', 'duck'):
+        out['media_policy'] = raw['media_policy']
+    return out
+
+
+def merge_chime(current, changes):
+    """Validate a settings-page patch and return a complete setting."""
+    if not isinstance(changes, dict) or not changes or set(changes) - set(CHIME_DEFAULTS):
+        raise ValueError('不支持的报时设置项')
+    out = normalize_chime(current)
+    if 'enabled' in changes:
+        if type(changes['enabled']) is not bool:
+            raise ValueError('报时开关格式不正确')
+        out['enabled'] = changes['enabled']
+    for key in ('start', 'end'):
+        if key in changes:
+            if not isinstance(changes[key], str) or not _HHMM_RE.fullmatch(changes[key]):
+                raise ValueError('报时时间需使用 HH:MM')
+            out[key] = changes[key]
+    if 'weekdays' in changes:
+        days = changes['weekdays']
+        if not isinstance(days, list) or not days or any(type(d) is not int or not 1 <= d <= 7 for d in days):
+            raise ValueError('至少选择一天报时')
+        out['weekdays'] = sorted(set(days))
+    if 'volume' in changes:
+        if type(changes['volume']) is not int or not 0 <= changes['volume'] <= 100:
+            raise ValueError('报时音量需为 0 到 100')
+        out['volume'] = changes['volume']
+    if 'mode' in changes:
+        if changes['mode'] not in ('chime', 'voice'):
+            raise ValueError('报时方式不正确')
+        out['mode'] = changes['mode']
+    if 'media_policy' in changes:
+        if changes['media_policy'] not in ('skip', 'duck'):
+            raise ValueError('媒体播放策略不正确')
+        out['media_policy'] = changes['media_policy']
+    return out
+
+
+def chime_allowed(now, cfg):
+    """Whether the wall-clock time is inside the configured report window."""
+    cfg = normalize_chime(cfg)
+    if not cfg['enabled'] or now.isoweekday() not in cfg['weekdays']:
+        return False
+    sh, sm = map(int, cfg['start'].split(':'))
+    eh, em = map(int, cfg['end'].split(':'))
+    start, end, minute = sh * 60 + sm, eh * 60 + em, now.hour * 60 + now.minute
+    return start <= minute < end if start <= end else (minute >= start or minute < end)
 
 
 def _read_boot_id() -> str:
@@ -295,8 +377,9 @@ def load_config():
         sig = (p_str, None)
     if _HOME_CFG_MEMO['key'] == sig and _HOME_CFG_MEMO['val'] is not None:
         v = _HOME_CFG_MEMO['val']
-        return {'city': v['city'], 'extra_cities': list(v['extra_cities'])}
-    cfg = {'city': DEFAULT_CITY, 'extra_cities': list(EXTRA_WEATHER_CITIES)}
+        return {'city': v['city'], 'extra_cities': list(v['extra_cities']),
+                'chime': dict(v['chime'], weekdays=list(v['chime']['weekdays']))}
+    cfg = {'city': DEFAULT_CITY, 'extra_cities': list(EXTRA_WEATHER_CITIES), 'chime': normalize_chime(None)}
     if sig[1] not in (None, 'bad'):
         with contextlib.suppress(OSError, ValueError, UnicodeDecodeError):
             raw = json.loads(_read_regular_bytes(CONFIG_PATH, 65536, private=True).decode('utf-8'))
@@ -311,8 +394,10 @@ def load_config():
                             if 0 < len(s) <= 20 and s not in extras:
                                 extras.append(s)
                     cfg['extra_cities'] = extras
+                cfg['chime'] = normalize_chime(raw.get('chime'))
     _HOME_CFG_MEMO['key'] = sig
-    _HOME_CFG_MEMO['val'] = {'city': cfg['city'], 'extra_cities': list(cfg['extra_cities'])}
+    _HOME_CFG_MEMO['val'] = {'city': cfg['city'], 'extra_cities': list(cfg['extra_cities']),
+                             'chime': dict(cfg['chime'], weekdays=list(cfg['chime']['weekdays']))}
     return cfg
 
 
@@ -1988,9 +2073,10 @@ class SpeakerClipPlayer:
         return True
 
     _chime_raw = None
+    _chime_volume_cache = {}
 
     @classmethod
-    def _get_chime_raw(cls) -> bytes:
+    def _get_chime_raw(cls, volume=100) -> bytes:
         if cls._chime_raw is None:
             rate = 48000
             notes = ((523.25, 0.0, 0.45), (659.25, 0.16, 0.48), (783.99, 0.32, 0.55), (1046.50, 0.50, 0.85))
@@ -2007,9 +2093,19 @@ class SpeakerClipPlayer:
                     buf[idx] += s
                     buf[idx + 1] += s
             cls._chime_raw = buf.tobytes()
-        return cls._chime_raw
+        vol = max(0, min(100, int(volume))) if type(volume) is int else 100
+        if vol == 100:
+            return cls._chime_raw
+        hit = cls._chime_volume_cache.get(vol)
+        if hit is None:
+            gain = vol / 100.0
+            scaled = array.array('f', cls._chime_raw)
+            for i, sample in enumerate(scaled):
+                scaled[i] = sample * gain
+            hit = cls._chime_volume_cache[vol] = scaled.tobytes()
+        return hit
 
-    def play_timer_chime(self, on_done=None):
+    def play_timer_chime(self, on_done=None, volume=100):
         if _media_busy():
             return False
         self.stop()
@@ -2021,7 +2117,7 @@ class SpeakerClipPlayer:
         def _chime():
             p_out = None
             try:
-                raw = self._get_chime_raw()
+                raw = self._get_chime_raw(volume)
                 with self.lock:
                     if self.gen != my_gen:
                         return
@@ -3739,6 +3835,131 @@ def make_app(inbox=None, countdowns=None):
             with contextlib.suppress(RuntimeError):
                 lp.call_soon_threadsafe(lambda: _spawn_bg(_unduck_home_audio_if_idle()))
 
+    # ---- hourly time announcement (local, no model/hub round trip) ----
+    chime_lock = asyncio.Lock()
+    hourly_voice_state = {'sig': None, 'ready': False, 'retry_at': 0.0}
+
+    def _hourly_voice_texts():
+        return [f'现在时间 {hour}点整' for hour in range(24)]
+
+    def _study_voice_sig():
+        try:
+            st = STUDY_CONFIG_PATH.lstat()
+            if not stat.S_ISREG(st.st_mode) or st.st_size > 65536:
+                return ('bad',)
+            return (st.st_ino, st.st_mtime_ns, st.st_size)
+        except OSError:
+            return ('missing',)
+
+    async def _duck_hourly_audio(seconds=16.0):
+        sess = app.get(SESSION)
+        if sess is not None and not sess.closed:
+            with contextlib.suppress(Exception):
+                await _post_json(sess, f'{MUSIC}/control', {'action': 'duck', 'seconds': seconds, 'source': 'hourly'}, 1.5)
+
+    async def _unduck_hourly_audio():
+        sess = app.get(SESSION)
+        if sess is not None and not sess.closed:
+            with contextlib.suppress(Exception):
+                await _post_json(sess, f'{MUSIC}/control', {'action': 'unduck', 'source': 'hourly'}, 1.5)
+
+    def _schedule_hourly_unduck():
+        lp = app_loop[0]
+        if lp is not None and not lp.is_closed():
+            with contextlib.suppress(RuntimeError):
+                lp.call_soon_threadsafe(lambda: _spawn_bg(_unduck_hourly_audio()))
+
+    async def _client_ready_for_chime():
+        data = await _get_json(sess, f'{CLIENT_API}/api/health', 1.5) if (sess := app.get(SESSION)) else None
+        return isinstance(data, dict) and data.get('state') == 'idle' and data.get('ringing') is not True
+
+    async def _prewarm_hourly_voices():
+        """Cache all 24 spoken hours and refresh after the study-service voice changes."""
+        nonlocal hourly_voice_state
+        while True:
+            cfg = await asyncio.to_thread(lambda: load_config()['chime'])
+            sig = _study_voice_sig()
+            now = time.monotonic()
+            if cfg.get('mode') == 'voice' and (hourly_voice_state.get('sig') != sig or not hourly_voice_state.get('ready')) and now >= hourly_voice_state.get('retry_at', 0.0):
+                sess = app.get(SESSION)
+                if sess is not None and not sess.closed:
+                    try:
+                        status, data = await _post_json(
+                            sess, f'{STUDY}/api/voice/prepare', {'texts': _hourly_voice_texts()}, 120.0,
+                            {'X-TS-Internal': '1'},
+                        )
+                        ready = status == 200 and isinstance(data, dict) and data.get('ok') is True
+                        hourly_voice_state = {'sig': sig if ready else None, 'ready': ready,
+                                              'retry_at': 0.0 if ready else now + 30.0}
+                        LOG.info('hourly voice prewarm ready=%s %s', ready, data if isinstance(data, dict) else status)
+                    except Exception as exc:
+                        hourly_voice_state = {'sig': None, 'ready': False, 'retry_at': now + 30.0}
+                        LOG.warning('hourly voice prewarm failed: %s', type(exc).__name__)
+            elif cfg.get('mode') != 'voice':
+                hourly_voice_state = {'sig': None, 'ready': False, 'retry_at': 0.0}
+            await asyncio.sleep(30.0)
+
+    async def _play_hourly_chime(cfg, now, test=False):
+        cfg = normalize_chime(cfg)
+        async with chime_lock:
+            if _media_busy():
+                return {'ok': False, 'error': '正在投屏或通话'}
+            if not await _client_ready_for_chime():
+                return {'ok': False, 'error': '小麦正在对话或响铃'}
+            sess = app.get(SESSION)
+            music = await _get_json(sess, f'{MUSIC}/status?lite=1', 1.5) if sess is not None and not sess.closed else None
+            playing = isinstance(music, dict) and bool(music.get('playing') or music.get('ambient'))
+            if playing and cfg['media_policy'] == 'skip':
+                return {'ok': False, 'error': '音乐正在播放，已按设置跳过报时'}
+            ducked = bool(playing and cfg['media_policy'] == 'duck')
+            if ducked:
+                await _duck_hourly_audio(16.0)
+            if cfg['volume'] <= 0 and cfg['mode'] == 'chime':
+                return {'ok': False, 'error': '报时音量为 0'}
+            chime_done = _schedule_hourly_unduck if cfg['mode'] == 'chime' else None
+            ok = clip_player.play_timer_chime(on_done=chime_done, volume=cfg['volume'])
+            if not ok:
+                if ducked:
+                    await _unduck_hourly_audio()
+                return {'ok': False, 'error': '扬声器正忙'}
+            voice_queued = False
+            if cfg['mode'] == 'voice':
+                await asyncio.sleep(1.2)
+                if hourly_voice_state.get('ready') or test:
+                    body = {'text': f'现在时间 {now.hour}点整', 'tag': 'hourly_chime', 'from_duck': ducked,
+                            'duck_source': 'hourly'}
+                    status, _ = await _post_json(sess, f'{STUDY}/api/voice/say', body, 5.0, {'X-TS-Internal': '1'}) if sess is not None and not sess.closed else (0, None)
+                    voice_queued = status == 200
+                    if not voice_queued and ducked:
+                        await _unduck_hourly_audio()
+                elif ducked:
+                    # No cached voice after retries: leave the chime audible and restore music.
+                    await asyncio.sleep(1.0)
+                    await _unduck_hourly_audio()
+            return {'ok': True, 'mode': cfg['mode'], 'voice_queued': voice_queued,
+                    'ducked': ducked, 'hour': now.hour}
+
+    async def _hourly_chime_loop():
+        last_key = ''
+        try:
+            raw = json.loads(_read_regular_bytes(CHIME_STATE_PATH, 4096, private=True).decode('utf-8'))
+            if isinstance(raw, dict) and isinstance(raw.get('last'), str):
+                last_key = raw['last']
+        except (OSError, ValueError, UnicodeDecodeError):
+            pass
+        while True:
+            now = dt.datetime.now(LOCAL_TZ)
+            cfg = await asyncio.to_thread(lambda: load_config()['chime'])
+            if chime_allowed(now, cfg) and now.minute == 0 and now.second < 10:
+                key = now.strftime('%Y-%m-%d-%H')
+                if key != last_key:
+                    last_key = key
+                    with contextlib.suppress(Exception):
+                        _write_private_json(CHIME_STATE_PATH, {'last': key, 'at': now.timestamp()})
+                    result = await _play_hourly_chime(cfg, now)
+                    LOG.info('hourly chime %s: %s', key, result)
+            await asyncio.sleep(1.0)
+
     def _clear_all_amb_owners():
         amb_op_gen[0] += 1
         ambient_seen[0] = False
@@ -4130,6 +4351,42 @@ def make_app(inbox=None, countdowns=None):
                                 await weather.get_detail_with_seq(sess, city=ec)
                     _spawn_bg(_warm_cfg_cities(request.app[SESSION], city, list(extras)))
             return web.json_response({'ok': True, 'city': city, 'extra_cities': extras})
+
+    async def get_chime_config(_request):
+        return web.json_response({'ok': True, 'chime': load_config()['chime']},
+                                 headers={'Cache-Control': 'no-store'})
+
+    async def post_chime_config(request):
+        body = await body_of(request)
+        try:
+            fresh = merge_chime(load_config()['chime'], body)
+        except ValueError as exc:
+            return web.json_response({'ok': False, 'error': str(exc)}, status=400)
+        async with cfg_lock:
+            def _save():
+                with _state_file_lock(CONFIG_PATH):
+                    data = {}
+                    with contextlib.suppress(OSError, ValueError, UnicodeDecodeError):
+                        raw = json.loads(_read_regular_bytes(CONFIG_PATH, 65536, private=True).decode('utf-8'))
+                        if isinstance(raw, dict):
+                            data = raw
+                    data['chime'] = fresh
+                    _write_private_json(CONFIG_PATH, data)
+            await asyncio.get_running_loop().run_in_executor(None, _save)
+        if fresh['mode'] == 'voice':
+            hourly_voice_state.update(sig=None, retry_at=0.0)
+        return web.json_response({'ok': True, 'chime': fresh}, headers={'Cache-Control': 'no-store'})
+
+    async def test_chime(request):
+        internal(request)
+        if request.content_type not in (None, 'application/json'):
+            raise web.HTTPUnsupportedMediaType()
+        if request.can_read_body:
+            await body_of(request, 1024)
+        now = dt.datetime.now(LOCAL_TZ)
+        result = await _play_hourly_chime(load_config()['chime'], now, test=True)
+        return web.json_response(result, status=200 if result.get('ok') else 409,
+                                 headers={'Cache-Control': 'no-store'})
 
     async def get_weather(request):
         w, w_key = await weather.get_with_seq(request.app[SESSION], force=(request.query.get('force') == '1'))
@@ -5488,6 +5745,8 @@ def make_app(inbox=None, countdowns=None):
             keepalive_task = asyncio.create_task(_timer_screen_keepalive())
         remind_task = None
         weather_warm_task = None
+        chime_task = None
+        hourly_warm_task = None
         if inbox.path == Path('/var/lib/thinksmart-home/messages.json'):
             async def _reminder_loop():
                 while True:
@@ -5507,12 +5766,14 @@ def make_app(inbox=None, countdowns=None):
                             await weather.get_detail_with_seq(app_[SESSION], city=ec)
                     await asyncio.sleep(600.0)
             weather_warm_task = asyncio.create_task(_weather_warm_loop())
+            chime_task = asyncio.create_task(_hourly_chime_loop())
+            hourly_warm_task = asyncio.create_task(_prewarm_hourly_voices())
         try:
             yield
         finally:
             app_loop[0] = None
             _cancel_focus_amb()
-            for t in ([x for x in (keepalive_task, remind_task, weather_warm_task) if x is not None]
+            for t in ([x for x in (keepalive_task, remind_task, weather_warm_task, chime_task, hourly_warm_task) if x is not None]
                       + list(transcribe_tasks) + list(bg_tasks) + list(desk_timer._alarm_tasks)):
                 t.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -5539,6 +5800,9 @@ def make_app(inbox=None, countdowns=None):
     app.router.add_get('/api/home/state', get_state)
     app.router.add_get('/api/home/config', get_home_config)
     app.router.add_post('/api/home/config', post_home_config)
+    app.router.add_get('/api/home/chime', get_chime_config)
+    app.router.add_post('/api/home/chime', post_chime_config)
+    app.router.add_post('/api/home/chime/test', test_chime)
     app.router.add_get('/api/home/cities/search', get_cities_search)
     app.router.add_get('/api/home/weather', get_weather)
     app.router.add_get('/api/home/weather/detail', get_weather_detail)

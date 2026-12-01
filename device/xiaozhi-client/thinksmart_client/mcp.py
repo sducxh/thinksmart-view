@@ -55,7 +55,7 @@ TOOLS = [
             '严禁不调用工具只在口头说已经回到主页了！】'
             '同时支持语音直达各页面：主页(home)、QQ音乐(music)、广播电台(radio)、服务器监控(server)、AI讲题(tutor)、'
             '天气详情(weather)、闹钟页(alarms)、家庭留言板(messages)、倒数日(countdown)、计时专注(timer)、助眠睡眠(sleep)、'
-            '系统设置(settings，可配 section 打开对应分类：display显示/sound声音与蓝牙投屏/net网络WiFi/voice小智/chat对话记录/weather天气城市/music音乐/study学习/sys系统)。'
+            '系统设置(settings，可配 section 打开对应分类：display显示/sound声音与蓝牙投屏/net网络WiFi/voice小智/chat对话记录/weather天气城市/music音乐/study学习/clock时钟与整点报时/sys系统)。'
         ),
         'inputSchema': {
             'type': 'object',
@@ -67,7 +67,7 @@ TOOLS = [
                 },
                 'section': {
                     'type': 'string',
-                    'enum': ['display', 'sound', 'net', 'voice', 'chat', 'weather', 'music', 'study', 'sys'],
+                    'enum': ['display', 'sound', 'net', 'voice', 'chat', 'weather', 'music', 'study', 'clock', 'sys'],
                     'description': '可选：当 page="settings" 时直达的设置分类（如查看聊天对话填 chat，Wi-Fi网络填 net，天气城市填 weather，音乐填 music）',
                 },
                 'city': {

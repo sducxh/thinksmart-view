@@ -956,7 +956,7 @@ class Companion:
             return False
         return False
 
-    async def music(self, action=None, seconds=28):
+    async def music(self, action=None, seconds=28, source=None):
         try:
             if action is None:
                 async with self.session.get(MUSIC + '/status', params=dict(qseq=self.music_versions[0], lseq=self.music_versions[1]),
@@ -971,12 +971,16 @@ class Companion:
                         return None
                     amb = value.get('ambient')
                     amb_p = amb.get('preset') if isinstance(amb, dict) and isinstance(amb.get('preset'), str) else None
-                    return {**{k: value.get(k) for k in ('playing', 'paused', 'boot_id', 'index', 'alarm_ringing')},
+                    return {**{k: value.get(k) for k in ('playing', 'paused', 'ducked', 'boot_id', 'index', 'alarm_ringing')},
                             'sleep_session': isinstance(value.get('sleep_session'), dict),
                             'ambient': amb_p,
                             'track': {k: track.get(k) for k in ('mid', 'songmid', 'file', 'title', 'artist')} if track else None}
             secs = max(28, int(seconds)) if action == 'duck' else 28
-            ctrl_payload = ({'action': action, 'seconds': 28} if secs <= 28 else {'action': action, 'seconds': secs}) if action == 'duck' else {'action': action}
+            ctrl_payload = {'action': action}
+            if action == 'duck':
+                ctrl_payload['seconds'] = 28 if secs <= 28 else secs
+            if isinstance(source, str) and source:
+                ctrl_payload['source'] = source[:16]
             async with self.session.post(MUSIC + '/control', json=ctrl_payload,
                                          timeout=aiohttp.ClientTimeout(total=3)) as r:
                 value = await _bounded_json(r, 65536)
@@ -1039,7 +1043,7 @@ class Companion:
             self._deferred_resume_at = 0.0
             self._deferred_resume_task = None
 
-    async def play(self, text, from_duck=False, allow_sleep=False):
+    async def play(self, text, from_duck=False, allow_sleep=False, duck_source='study'):
         need_from_duck = bool(from_duck)
         try:
             async with self.voice_lock:
@@ -1048,7 +1052,7 @@ class Companion:
                 path = self.phrase_file(text)
                 if not path.exists():
                     if from_duck:
-                        await self.music('duck')
+                        await self.music('duck', source=duck_source)
                     if not await self.synthesize(load_config(), text):
                         return False
                     if self.stopping or self._night_view_active() or self.media_busy():
@@ -1062,7 +1066,7 @@ class Companion:
                     return False
                 paused = False
                 did_pause_rpc = False
-                ducked_amb = False
+                ducked_amb = bool(from_duck and isinstance(before, dict) and before.get('ducked'))
                 proc, waiter = None, None
                 need_from_duck = False
                 deferred = getattr(self, '_deferred_resume', None)
@@ -1075,14 +1079,14 @@ class Companion:
                         before = deferred
                     self._clear_deferred_resume()
                 try:
-                    if not paused and isinstance(before, dict) and before.get('playing'):
+                    if not paused and not ducked_amb and isinstance(before, dict) and before.get('playing'):
                         paused = bool(await self.music('pause'))
                         did_pause_rpc = paused
                         if not paused:
                             return False
                     elif not paused and isinstance(before, dict) and before.get('ambient'):
                         duck_secs = max(28, int(math.ceil(pcm_secs)) + 8)
-                        ducked_amb = bool(await self.music('duck', seconds=duck_secs))
+                        ducked_amb = bool(await self.music('duck', seconds=duck_secs, source=duck_source))
                     if self.stopping or self._night_view_active() or self.media_busy() or not await self.client_idle():
                         return False
                     env = _PLAY_ENV if RUN == _DEFAULT_RUN else dict(os.environ, XDG_RUNTIME_DIR=str(RUN), PULSE_SERVER=f'unix:{RUN}/pulse/native')
@@ -1132,7 +1136,7 @@ class Companion:
                                                 if await self.music('resume'):
                                                     did_pause_rpc = True
                         if ducked_amb or (from_duck and not did_pause_rpc):
-                            await self.music('unduck')
+                            await self.music('unduck', source=duck_source)
                     cleanup = asyncio.create_task(_cleanup())
                     cancelled = False
                     while not cleanup.done():
@@ -1144,7 +1148,7 @@ class Companion:
                         raise asyncio.CancelledError()
         finally:
             if need_from_duck and self.session is not None and not self.session.closed:
-                unduck_t = asyncio.create_task(self.music('unduck'))
+                unduck_t = asyncio.create_task(self.music('unduck', source=duck_source))
                 cancelled_outer = False
                 while not unduck_t.done():
                     try:
@@ -1525,7 +1529,7 @@ class Companion:
                 next_check = last_finished + max(15, load_config()['interval'] - (last_finished - started))
 
     # -- round 109: retrying announcements, pomodoro focus timer
-    def _announce_retry(self, text, tries=12, gap=10.0, from_duck=False):
+    def _announce_retry(self, text, tries=12, gap=10.0, from_duck=False, duck_source='study'):
         """Speak text once; if XiaoZhi / a call / AirPlay is busy, retry every gap seconds (tries times)."""
         duck_state = [bool(from_duck)]
         allow_sleep = bool(from_duck)
@@ -1535,7 +1539,7 @@ class Companion:
                     if self.stopping:
                         return False
                     use_duck, duck_state[0] = duck_state[0], False
-                    ok = await (self.play(text, from_duck=True, allow_sleep=True) if use_duck else (self.play(text, allow_sleep=True) if allow_sleep else self.play(text)))
+                    ok = await (self.play(text, from_duck=True, allow_sleep=True, duck_source=duck_source) if use_duck else (self.play(text, allow_sleep=True, duck_source=duck_source) if allow_sleep else self.play(text, duck_source=duck_source)))
                     if ok:
                         return True
                     if i + 1 < tries:
@@ -1545,7 +1549,7 @@ class Companion:
             finally:
                 if duck_state[0]:
                     duck_state[0] = False
-                    await self.music('unduck')
+                    await self.music('unduck', source=duck_source)
                 def_res = getattr(self, '_deferred_resume', None)
                 def_age = time.monotonic() - getattr(self, '_deferred_resume_at', 0.0)
                 if def_res is not None and def_age <= 20.0 and not self.stopping and not self.voice_lock.locked() and not self.media_busy() and await self.client_idle():
@@ -1565,7 +1569,7 @@ class Companion:
             if duck_state[0]:
                 duck_state[0] = False
                 if not self.stopping:
-                    ut = asyncio.create_task(self.music('unduck'))
+                    ut = asyncio.create_task(self.music('unduck', source=duck_source))
                     self.announcements.add(ut)
                     ut.add_done_callback(self.announcements.discard)
             if not task.cancelled():
@@ -2214,6 +2218,35 @@ def app_for(c):
             return cors(request, web.json_response(dict(ok=True, **c.focus_stop())))
         raise web.HTTPBadRequest()
 
+    async def voice_prepare(request):
+        """Prewarm arbitrary local announcements so hourly voice starts without synthesis delay."""
+        local(request)
+        if request.headers.get('Origin') is not None or request.headers.get('X-TS-Internal') != '1':
+            raise web.HTTPForbidden()
+        if request.content_type != 'application/json':
+            raise web.HTTPUnsupportedMediaType()
+        body = await request.json()
+        texts = body.get('texts') if isinstance(body, dict) else None
+        if not isinstance(texts, list) or not texts or len(texts) > 48:
+            raise web.HTTPBadRequest()
+        clean = []
+        for value in texts:
+            if not isinstance(value, str):
+                raise web.HTTPBadRequest()
+            text = ' '.join(value.split())
+            if not text or len(text) > 240:
+                raise web.HTTPBadRequest()
+            if text not in clean:
+                clean.append(text)
+        cfg = load_config()
+        ready = 0
+        for text in clean:
+            if c.stopping:
+                break
+            if await c.synthesize(cfg, text):
+                ready += 1
+        return web.json_response({'ok': ready == len(clean), 'ready': ready, 'total': len(clean)})
+
     async def voice_say(request):
         # Other local services only: a browser page always sends Origin on a POST and cannot add
         # the custom header without a CORS preflight, which this route never answers.
@@ -2230,15 +2263,18 @@ def app_for(c):
             return web.json_response({'ok': True, 'cancelled': c.cancel_tagged_announcements(ctag)})
         text = body.get('text') if isinstance(body, dict) else None
         from_duck = isinstance(body, dict) and body.get('from_duck') is True
+        duck_source = body.get('duck_source', 'study') if isinstance(body, dict) else 'study'
+        if not isinstance(duck_source, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,16}', duck_source):
+            raise web.HTTPBadRequest()
         tag = body.get('tag').strip()[:40] if isinstance(body, dict) and isinstance(body.get('tag'), str) else ''
         if not isinstance(text, str):
             if from_duck:
-                await c.music('unduck')
+                await c.music('unduck', source=duck_source)
             raise web.HTTPBadRequest()
         text = ' '.join(text.split())
         if not text or len(text) > 240:
             if from_duck:
-                await c.music('unduck')
+                await c.music('unduck', source=duck_source)
             raise web.HTTPBadRequest()
         if tag:
             c.cancel_tagged_announcements(tag)
@@ -2248,9 +2284,10 @@ def app_for(c):
         )
         if active_ann >= 4:
             if from_duck:
-                await c.music('unduck')
+                await c.music('unduck', source=duck_source)
             raise web.HTTPTooManyRequests()
-        t = c._announce_retry(text, tries=6, gap=5.0, from_duck=True) if from_duck else c._announce_retry(text, tries=6, gap=5.0)
+        t = (c._announce_retry(text, tries=6, gap=5.0, from_duck=True, duck_source=duck_source)
+             if from_duck else c._announce_retry(text, tries=6, gap=5.0, duck_source=duck_source))
         if isinstance(t, asyncio.Task) and not t.done():
             c.external_announcements.add(t)
             t.add_done_callback(c.external_announcements.discard)
@@ -2424,6 +2461,7 @@ def app_for(c):
     app.router.add_post('/api/study/focus', focus_post)
     app.router.add_route('OPTIONS', '/api/study/focus', preflight)
     app.router.add_post('/api/voice/say', voice_say)
+    app.router.add_post('/api/voice/prepare', voice_prepare)
     app.router.add_get('/', parent_page)
     app.router.add_get(r'/{name:favicon\.svg|apple-touch-icon\.png}', parent_icon)
     app.router.add_get('/api/parent/state', parent_get_state)

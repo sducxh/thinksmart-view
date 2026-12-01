@@ -21,7 +21,7 @@ from .app import local_ip
 HOME, MUSIC, STUDY = 'http://127.0.0.1:8095', 'http://127.0.0.1:8091', 'http://127.0.0.1:8093'
 MUSIC_KEYS = {'quality_level', 'max_cache_mb', 'radio_audio_mode', 'play_mode', 'wake', 'wake_time', 'sleep_volume'}
 STUDY_KEYS = {'interval', 'cooldown', 'min_gap', 'auto_off_hours', 'burst_frames', 'burst_gap'}
-PARTS = ('assistant', 'music', 'home', 'study', 'system', 'clock', 'apps')
+PARTS = ('assistant', 'music', 'home', 'study', 'system', 'clock', 'chime', 'apps')
 MAX_BODY = 16384
 
 
@@ -164,11 +164,15 @@ def register(app, client, origin_ok):
     async def read_clock():
         return {'clock': config.normalize_clock(client.clock)}
 
+    async def read_chime():
+        st, data = await ask(HOME + '/api/home/chime', timeout=2.5)
+        return {'chime': data.get('chime') if st == 200 and data and data.get('ok') else None}
+
     async def read_apps():
         return {'apps': {'hidden_apps': list(client.hidden_apps), 'hideable': list(config.HIDEABLE_APPS)}}
 
     readers = {'assistant': read_assistant, 'music': read_music, 'home': read_home, 'study': read_study,
-               'system': read_system, 'clock': read_clock, 'apps': read_apps}
+               'system': read_system, 'clock': read_clock, 'chime': read_chime, 'apps': read_apps}
 
     async def get(request):
         part = request.query.get('part') or ''
@@ -275,6 +279,12 @@ def register(app, client, origin_ok):
             raise Failed(str(e), 400) from None
         return ''
 
+    async def set_chime(values):
+        if not isinstance(values, dict) or not values:
+            raise Failed('没有要保存的报时设置', 400)
+        await must('整点报时', HOME + '/api/home/chime', values, timeout=6.0)
+        return ''
+
     async def set_apps(values):
         if set(values) != {'hidden_apps'}:
             raise Failed('只支持设置 hidden_apps', 400)
@@ -285,7 +295,7 @@ def register(app, client, origin_ok):
         return ''
 
     writers = {'assistant': set_assistant, 'music': set_music, 'home': set_home, 'study': set_study,
-               'system': set_system, 'clock': set_clock, 'apps': set_apps}
+               'system': set_system, 'clock': set_clock, 'chime': set_chime, 'apps': set_apps}
 
     async def post(request):
         if not origin_ok(request):
@@ -327,6 +337,16 @@ def register(app, client, origin_ok):
         return web.json_response({'ok': False, 'items': [], 'error': '天气城市搜索暂时没有响应'}, status=502 if st == 0 else 400,
                                  headers={'Cache-Control': 'no-store'})
 
+    async def chime_test(request):
+        if not origin_ok(request):
+            return web.json_response({'ok': False, 'error': '仅限本机界面操作'}, status=403)
+        st, data = await ask(HOME + '/api/home/chime/test', {}, timeout=20.0, headers={'X-TS-Internal': '1'})
+        if st == 200 and data:
+            return web.json_response(data, headers={'Cache-Control': 'no-store'})
+        return web.json_response({'ok': False, 'error': (data or {}).get('error') or '试听失败'}, status=409 if st else 503,
+                                 headers={'Cache-Control': 'no-store'})
+
     app.router.add_get('/api/settings', get)
     app.router.add_post('/api/settings', post)
     app.router.add_get('/api/settings/cities', cities_search)
+    app.router.add_post('/api/settings/chime/test', chime_test)

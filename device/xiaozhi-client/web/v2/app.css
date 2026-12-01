@@ -240,9 +240,11 @@ html.ts-light .switch[aria-checked="true"] { background: var(--mu); }
 .opts button small { display: block; font-size: 15px; line-height: 20px; font-weight: 400; }
 .opts.off { opacity: .4; pointer-events: none; }
 .opts.five { grid-template-columns: repeat(5, 1fr); }
+.opts.seven { grid-template-columns: repeat(7, 1fr); }
 .opts.four { grid-template-columns: repeat(4, 1fr); }
 .opts.three { grid-template-columns: repeat(3, 1fr); }
 html.ts-portrait .opts.four { grid-template-columns: repeat(3, 1fr); }
+html.ts-portrait .opts.seven { grid-template-columns: repeat(4, 1fr); }
 /* 大滑条：整条都能拖，左边图标，右边数值；touch-action: none 防竖屏/横屏浏览器滚动抢手势 */
 .bar { position: relative; height: 72px; touch-action: none; }
 .bar input { display: block; width: 100%; height: 72px; margin: 0; background: none; -webkit-appearance: none; appearance: none; touch-action: none; cursor: pointer; }

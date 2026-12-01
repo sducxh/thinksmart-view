@@ -614,7 +614,7 @@ def make_app(client: Client, display_ctl=None):
         return web.json_response(res, headers={'Cache-Control': 'no-store'})
 
     async def health(_request):
-        return web.json_response({'version': __version__, 'ringing': bool(client.ring), **client.health()})
+        return web.json_response({'version': __version__, 'ringing': bool(client.ring), 'state': client.state, **client.health()})
 
     async def prewarm(_request):
         if (
