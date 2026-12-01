@@ -74,8 +74,16 @@ class SettingsTests(unittest.TestCase):
         self.assertLess(index.index('data-sec="study"'), index.index('data-sec="clock"'))
         self.assertIn('<section class="sec" data-sec="clock">', index)
         self.assertIn('id="clockPreview"', index)
-        self.assertIn("clock: 'clock'", settings)
+        self.assertIn("clock: ['clock', 'chime']", settings)
         self.assertIn('function paintClockPreview()', settings)
+
+    def test_external_aod_wake_resets_idle_timer(self):
+        source = (DEVICE / 'kiosk/idle-blanker.py').read_text(encoding='utf-8')
+        marker = 'wake("External AOD wake")'
+        self.assertIn(marker, source)
+        tail = source.split(marker, 1)[1][:180]
+        self.assertIn('last_input = time.monotonic()', tail)
+        self.assertIn('timeout = idle_timeout', tail)
 
     def test_app_catalogue_adds_clock_and_applies_hidden(self):
         if sys.version_info < (3, 10):

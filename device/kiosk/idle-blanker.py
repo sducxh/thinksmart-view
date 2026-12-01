@@ -740,6 +740,8 @@ def _run_loop(fds, preview=None):
 
         if aod and not AOD_FLAG_PATH.exists():
             wake("External AOD wake")
+            last_input = time.monotonic()
+            timeout = idle_timeout
 
         # The separate brightness panel can change mode without touching voice hints.
         auto_mode = automatic_for({'brightness': client_level}, mode_data)
