@@ -63,6 +63,20 @@ class SettingsTests(unittest.TestCase):
         self.assertGreater(bright, dark)
         self.assertLessEqual(bright, idle_blanker.manual_brightness(18))
 
+    def test_aod_is_exempt_from_xiaozhi_covered_visibility_rule(self):
+        overlay = (DEVICE / 'monitor/web/home_overlay.js').read_text(encoding='utf-8')
+        self.assertIn('not(#tsAod):not(#tsRotCover)', overlay)
+        self.assertIn('body.aod-mode #tsAod.show{visibility:visible!important', overlay)
+
+    def test_clock_has_independent_settings_and_preview(self):
+        index = (CLIENT / 'web/v2/index.html').read_text(encoding='utf-8')
+        settings = (CLIENT / 'web/v2/settings.js').read_text(encoding='utf-8')
+        self.assertLess(index.index('data-sec="study"'), index.index('data-sec="clock"'))
+        self.assertIn('<section class="sec" data-sec="clock">', index)
+        self.assertIn('id="clockPreview"', index)
+        self.assertIn("clock: 'clock'", settings)
+        self.assertIn('function paintClockPreview()', settings)
+
     def test_app_catalogue_adds_clock_and_applies_hidden(self):
         if sys.version_info < (3, 10):
             self.skipTest('home service uses PEP 604 annotations; run this check on the device Python')

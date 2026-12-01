@@ -2,7 +2,7 @@
 // 一栏打开时才去读（GET /api/settings?part=…），改一项存一项（POST /api/settings），界面先变、没存上再变回来。
 // 亮度、主题、音量、熄屏、Wi-Fi、蓝牙、AirPlay、清除、关机、对话在 app.js 里。
 (() => {
-  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', sys: 'system', display: ['clock', 'apps'] };
+  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', clock: 'clock', sys: 'system', display: 'apps' };
   const D = {};            // last known values per part: assistant, voice, music, home, study, system
   const loadedAt = {};
   const pending = {};      // part -> { values, timer }: changes waiting to be sent
@@ -367,7 +367,7 @@
       + f('内存 · 温度', `${s.mem ? '空闲 ' + gb(s.mem.available) : '—'}${s.temp != null ? ` · ${s.temp}°` : ''}`));
   }
 
-  /* ---- 显示：底栏可见性 + 常显时钟 ---- */
+  /* ---- 显示：底栏可见性 ---- */
   const APP_LABEL = { clock: '时钟', music: '音乐', focus: '专注睡眠', messages: '闹钟留言', server: '服务器', tutor: 'AI讲题' };
   function paintDockApps() {
     const a = D.apps;
@@ -379,6 +379,66 @@
       hidden.includes(id) ? '已从底栏收起 · 后台仍运行' : '显示在主页底栏',
       `<button class="switch" role="switch" aria-checked="${!hidden.includes(id)}" aria-label="显示${esc(APP_LABEL[id] || id)}" data-c="app-visibility" data-v="${esc(id)}"><i></i></button>`)).join('');
     put('dockAppsBody', html || '<div class="loading">没有可配置的应用</div>');
+  }
+
+  /* ---- 时钟：独立入口与实时外观预览 ---- */
+  const CP_WEEK = '日一二三四五六';
+  const cpLunar = {key: '', text: '', loading: false, retryAt: 0};
+  function refreshPreviewLunar(now) {
+    const key = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    if (cpLunar.key !== key) Object.assign(cpLunar, {key, text: '', loading: false, retryAt: 0});
+    if (cpLunar.text || cpLunar.loading || Date.now() < cpLunar.retryAt) return;
+    cpLunar.loading = true;
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    fetch(`http://127.0.0.1:8095/api/home/calendar?ym=${ym}`, {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .then(d => {
+        if (cpLunar.key !== key) return;
+        const t = d && d.today ? d.today : {};
+        cpLunar.text = [t.lunar, t.year].filter(Boolean).join(' · ');
+        cpLunar.loading = false;
+        paintClockPreview();
+      })
+      .catch(() => {
+        if (cpLunar.key !== key) return;
+        cpLunar.loading = false;
+        cpLunar.retryAt = Date.now() + 60000;
+      });
+  }
+  function paintClockPreview() {
+    const el = $('clockPreview'), c = D.clock;
+    if (!el || !c || cur !== 'clock') return;
+    const cv = key => val('clock', key, c[key]);
+    const now = new Date();
+    let hour = now.getHours();
+    const ampm = cv('hour24') === false ? (hour >= 12 ? 'PM' : 'AM') : '';
+    if (cv('hour24') === false) hour = hour % 12 || 12;
+    const hh = String(hour).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const style = cv('style');
+    let clock;
+    if (style === 'flip') {
+      const card = d => `<span class="cp-card">${d}</span>`;
+      const digits = [...hh].map(card).join('')
+        + '<i class="cp-colon"><b></b><b></b></i>'
+        + [...mm].map(card).join('')
+        + (cv('show_seconds') ? '<i class="cp-colon"><b></b><b></b></i>' + [...ss].map(card).join('') : '');
+      clock = `<div class="cp-digits">${digits}</div>${ampm ? `<span class="cp-ampm">${ampm}</span>` : ''}`;
+    } else {
+      const sec = cv('show_seconds') ? `:${ss}` : '';
+      clock = `<div class="cp-time cp-${style === 'classic' ? 'classic' : 'modern'}">${hh}:${mm}${sec}${ampm ? ` <small>${ampm}</small>` : ''}</div>`;
+    }
+    const date = [];
+    if (cv('show_date') !== false) date.push(`${now.getMonth() + 1}月${now.getDate()}日`);
+    if (cv('show_weekday') !== false) date.push(`星期${CP_WEEK[now.getDay()]}`);
+    const lunar = cv('show_lunar') !== false ? cpLunar.text : '';
+    if (cv('show_lunar') !== false) refreshPreviewLunar(now);
+    const cap = Number(cv('max_level')) || 0;
+    const html = `${clock}<div class="cp-date">${date.length ? `<span>${date.join(' ')}</span>` : ''}${lunar ? `<span class="cp-lunar">${esc(lunar)}</span>` : ''}</div>`
+      + `<span class="cp-bright">${cap ? '亮度随光线 · 上限 ' + cap + '%' : '固定最低亮度'}</span>`
+      + (!cv('enabled') ? '<div class="cp-off">常显时钟已关闭</div>' : '');
+    if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
   }
 
   function paintClock() {
@@ -398,6 +458,7 @@
       + row('24 小时制', '', sw('clock', 'hour24', c.hour24, '使用 24 小时制'))
       + row('像素位移', '每隔几分钟轻微移动，减少静态残影', sw('clock', 'pixel_shift', c.pixel_shift, '开启像素位移'));
     put('clockBody', html);
+    paintClockPreview();
   }
 
   function paint() {
@@ -406,8 +467,9 @@
     else if (cur === 'weather') paintWeather();
     else if (cur === 'music') paintMusic();
     else if (cur === 'study') paintStudy();
+    else if (cur === 'clock') paintClock();
     else if (cur === 'sys') paintSys();
-    else if (cur === 'display') { paintDockApps(); paintClock(); }
+    else if (cur === 'display') paintDockApps();
   }
 
   /* ---- 点按 ---- */
@@ -547,5 +609,9 @@
       paint();
     }
   }
+  setInterval(() => {
+    if (!$('settings').classList.contains('on') || document.hidden || cur !== 'clock') return;
+    paintClockPreview();
+  }, 1000);
   setTimeout(prewarmAllSettings, 1800);
 })();

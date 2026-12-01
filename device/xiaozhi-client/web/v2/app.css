@@ -168,6 +168,7 @@ html.ts-portrait .set-body { grid-template-columns: 158px minmax(0, 1fr); gap: 1
 .set-nav [data-sec="weather"] i { background: var(--fo-soft); color: var(--fo-ink); }
 .set-nav [data-sec="music"] i { background: var(--mu-soft); color: var(--mu-ink); }
 .set-nav [data-sec="study"] i { background: var(--sv-soft); color: var(--sv-ink); }
+.set-nav [data-sec="clock"] i { background: #dbeafe; color: #315d91; }
 .save-pill { flex: none; padding: 0 14px; height: 34px; line-height: 34px; border-radius: 999px; font-size: 15px; font-weight: 700; background: var(--mu-soft); color: var(--mu-ink); opacity: 0; transition: opacity .16s; white-space: nowrap; }
 .save-pill.on { opacity: 1; }
 .save-pill.busy { background: var(--sv-soft); color: var(--sv-ink); }
@@ -393,6 +394,34 @@ html.ts-light .toast::before { background: #6fd69a; } html.ts-light .toast.error
 .hud-bar { flex: 1; height: 12px; border-radius: 6px; background: var(--ctl); overflow: hidden; }
 .hud-bar i { display: block; height: 100%; width: 100%; transform-origin: 0 50%; transform: scaleX(0); background: var(--sel); transition: transform .16s; }
 .hud-num { width: 60px; font-size: 30px; font-weight: 700; color: var(--t1); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ===== 常显时钟：独立设置页的实时预览 ===== */
+.clock-preview { position: relative; flex: none; min-height: 240px; padding: 26px 30px 22px; border-radius: 26px; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; color: #eef5ff; background: radial-gradient(520px 280px at 50% 42%, #111d2b 0%, #030609 72%); box-shadow: inset 0 0 0 1px #b8d9ff1c, 0 16px 34px #0003; contain: layout paint; }
+.clock-preview::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(120deg, #9ec8ff0b, transparent 42%, #0008); }
+.clock-preview > * { position: relative; z-index: 1; }
+.cp-time { font-variant-numeric: tabular-nums; white-space: nowrap; color: #edf5ff; line-height: 1; }
+.cp-modern { font-size: clamp(82px, 10vw, 126px); font-weight: 250; letter-spacing: -7px; }
+.cp-classic { font-size: clamp(76px, 9vw, 114px); font-weight: 800; letter-spacing: -2px; }
+.cp-time small { margin-left: 12px; font-size: .25em; font-weight: 700; letter-spacing: 2px; color: #7f99b4; }
+.cp-digits { display: flex; align-items: center; justify-content: center; gap: 7px; filter: drop-shadow(0 12px 16px #000b); }
+.cp-card { width: clamp(42px, 6.2vw, 70px); height: clamp(78px, 11.2vw, 126px); border-radius: 14px; display: grid; place-items: center; overflow: hidden; position: relative; color: #f7fbff; background: linear-gradient(180deg, #2a3d54 0 49.4%, #142131 50.6% 100%); box-shadow: inset 0 1px #ffffff2c, inset 0 -1px #0009, 0 1px 0 #8197ad2b; font-size: clamp(56px, 8.2vw, 94px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.cp-card::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: linear-gradient(180deg, #05070a, #4a5663 50%, #090c10); box-shadow: 0 1px #d7e3ef1f; }
+.cp-colon { width: 28px; height: 108px; position: relative; display: block; flex: none; }
+.cp-colon b { position: absolute; left: 50%; width: 13px; height: 13px; margin-left: -6.5px; border-radius: 50%; background: #9fc7e8; box-shadow: 0 0 12px #74b9ef55; }
+.cp-colon b:first-child { top: 33%; }
+.cp-colon b:last-child { top: 67%; }
+.cp-ampm { position: absolute; right: 24px; bottom: 26px; font-size: 19px; font-weight: 700; letter-spacing: 2px; color: #7793ad; }
+.cp-date { min-height: 30px; display: flex; flex-direction: column; align-items: center; gap: 5px; color: #bfd3e7; font-size: 24px; font-weight: 600; letter-spacing: 1px; line-height: 1.2; text-align: center; }
+.cp-date:empty { display: none; }
+.cp-lunar { color: #849bb1; font-size: 19px; font-weight: 500; }
+.cp-bright { position: absolute; right: 16px; top: 14px; padding: 6px 11px; border-radius: 999px; color: #86a4c1; background: #ffffff0a; font-size: 14px; font-weight: 700; letter-spacing: .5px; }
+.cp-off { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; border-radius: inherit; background: #020407c9; color: #8ca0b6; font-size: 21px; font-weight: 700; backdrop-filter: blur(2px); }
+html.ts-portrait .clock-preview { min-height: 220px; padding-inline: 18px; }
+html.ts-portrait .cp-time { font-size: 82px; letter-spacing: -5px; }
+html.ts-portrait .cp-classic { font-size: 76px; }
+html.ts-portrait .cp-card { width: 40px; height: 74px; font-size: 54px; border-radius: 11px; }
+html.ts-portrait .cp-colon { width: 19px; height: 74px; }
+html.ts-portrait .cp-colon b { width: 10px; height: 10px; margin-left: -5px; }
 
 /* ---- native rich media cards (对话里的富媒体卡片；样式和灵动胶囊里的同一套，写在 home_overlay.js 的 .rc) ---- */
 .msg-rich { margin-top: 12px; max-width: 640px; }

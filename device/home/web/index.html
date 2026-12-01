@@ -2820,7 +2820,7 @@ function runApp(a) {
   switch (act.type) {
     case 'xiaozhi': return post({ cmd: 'xiaozhi' });
     case 'xiaozhi-settings': return post({ cmd: 'xiaozhi', then: 'settings' });
-    case 'clock-settings': return post({ cmd: 'xiaozhi', then: 'settings', section: 'display' });
+    case 'clock-settings': return post({ cmd: 'xiaozhi', then: 'settings', section: 'clock' });
     case 'navigate': return post({ cmd: 'navigate', url: act.url });
     case 'brightness': return post({ cmd: 'brightness' });
     case 'study-toggle': return toggleStudy();

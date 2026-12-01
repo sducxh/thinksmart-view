@@ -57,7 +57,7 @@
   .app{contain:layout style paint;transition:visibility 0s linear 0s}
   html.ts-homeload .app{visibility:hidden!important;pointer-events:none!important;transition:none!important}
   html.ts-xz-covered .app{visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
-  html.ts-xz-covered body>*:not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsNotice):not(#sheet):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(#ring):not(#tsRotCover):not(#tsVoiceCard):not(#tsOrHint):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
+  html.ts-xz-covered body>*:not(#tsHomeLayer):not(#tsSubLayer):not(#tsMsgCard):not(#tsVoicePill):not(#tsNotice):not(#sheet):not(#settings):not(#wifi):not(#toast):not(#hud):not(#powerOff):not(#ring):not(#tsAod):not(#tsRotCover):not(#tsVoiceCard):not(#tsOrHint):not(.tskb-dock):not(style):not(script){visibility:hidden!important;pointer-events:none!important;transition:visibility 0s linear .14s}
   #settings,#wifi,#sheet{z-index:9200}
   #wifi{z-index:9205}
   #sheet{z-index:9210}
@@ -90,6 +90,7 @@
   /* ---------------- idle always-on clock ---------------- */
   #tsAod{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#000;color:#eaf2ff;visibility:hidden;opacity:0;pointer-events:none;contain:strict;transition:opacity .28s ease,visibility 0s linear .28s;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC",sans-serif}
   #tsAod.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .35s ease,visibility 0s linear 0s}
+  body.aod-mode #tsAod.show{visibility:visible!important;opacity:1!important;pointer-events:auto!important}
   #tsAod .a-clock{font-size:184px;font-weight:250;letter-spacing:-10px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
   #tsAod.classic .a-clock{font-size:158px;font-weight:700;letter-spacing:1px}
   #tsAod.flip .a-clock{display:flex;align-items:center;justify-content:center;gap:22px;font-size:0;line-height:1;filter:drop-shadow(0 16px 24px #000b)}
