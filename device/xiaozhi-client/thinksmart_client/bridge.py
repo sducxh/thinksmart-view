@@ -35,6 +35,7 @@ _audio_hooked = threading.Event()  # the socket reader waits for this
 _disabled = threading.Event()      # set when the audio hook had to remove itself
 _speaker_held = threading.Event()  # set while XiaoZhi holds hardware sink at alarm_volume
 _hold_meta = {'pending': 0, 'active': False, 'client': None}
+_socket_thread = None
 
 
 STATUS_PATH = '/run/user/1000/qqmusic-bridge.json'
@@ -1248,6 +1249,20 @@ def _is_client_argv(argv) -> bool:
     return os.path.basename(argv[0] or '') in ('thinksmart-client', 'thinksmart_client')
 
 
+def _is_native_package_argv(argv) -> bool:
+    """The self-owned client installs the native bridge explicitly; sitecustomize must not duplicate it."""
+    return bool(argv and any(argv[i] == '-m' and i + 1 < len(argv) and argv[i + 1] == 'thinksmart_client'
+                             for i in range(1, len(argv) - 1)))
+
+
+def _ensure_socket_reader() -> None:
+    global _socket_thread
+    if _socket_thread is not None and _socket_thread.is_alive():
+        return
+    _socket_thread = threading.Thread(target=_socket_reader, daemon=True, name='qqmusic-bridge-sock')
+    _socket_thread.start()
+
+
 _LAST_CLIENT_TRIM_MONO = 0.0
 
 
@@ -1271,6 +1286,8 @@ def _start():
     orig_argv = getattr(sys, 'orig_argv', None) or sys.argv
     if not _is_client_argv(orig_argv):
         return
+    if _is_native_package_argv(orig_argv):
+        return
     # Diagnostics only: `kill -USR2 <thinksmart-client pid>` dumps every thread's Python stack to the
     # journal. XiaoZhi does not use SIGUSR2; nothing happens unless someone sends it.
     try:
@@ -1281,7 +1298,7 @@ def _start():
         pass
     _write_status()
     try:
-        threading.Thread(target=_socket_reader, daemon=True, name='qqmusic-bridge-sock').start()
+        _ensure_socket_reader()
         threading.Thread(target=_hook_watcher, daemon=True, name='qqmusic-bridge-hook').start()
         if os.environ.get('THINKSMART_FORCE_QQMUSIC_BRIDGE') != '1':
             _tm = threading.Timer(20.0, _trim_client_heap)
@@ -1325,7 +1342,7 @@ def install_native(audio_mod, mcp_mod, app_mod) -> None:
     except Exception as e:
         _log(f'native speaker hold hook failed: {e!r}')
     try:
-        threading.Thread(target=_socket_reader, daemon=True, name='qqmusic-bridge-sock').start()
+        _ensure_socket_reader()
         if os.environ.get('THINKSMART_FORCE_QQMUSIC_BRIDGE') != '1':
             _tm = threading.Timer(20.0, _trim_client_heap)
             _tm.daemon = True

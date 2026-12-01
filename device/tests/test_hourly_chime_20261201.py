@@ -10,6 +10,14 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 DEVICE = ROOT / 'device'
+if not (DEVICE / 'home/thinksmart-home.py').is_file():
+    HOME_SRC = pathlib.Path('/usr/local/bin/thinksmart-home.py')
+    STUDY_SRC = pathlib.Path('/usr/local/bin/thinksmart-study.py')
+    CLIENT_SRC = pathlib.Path('/opt/thinksmart/client/current')
+else:
+    HOME_SRC = DEVICE / 'home/thinksmart-home.py'
+    STUDY_SRC = DEVICE / 'study/thinksmart-study.py'
+    CLIENT_SRC = DEVICE / 'xiaozhi-client'
 RUNTIME = __import__('tempfile').TemporaryDirectory(prefix='ts-chime-test-')
 
 
@@ -25,7 +33,7 @@ def load_home():
         aiohttp.web = types.SimpleNamespace(AppKey=lambda *a, **k: a, json_response=lambda *a, **k: None)
         sys.modules['aiohttp'] = aiohttp
         sys.modules['aiohttp.web'] = aiohttp.web
-    spec = importlib.util.spec_from_file_location('ts_home_chime_test', DEVICE / 'home' / 'thinksmart-home.py')
+    spec = importlib.util.spec_from_file_location('ts_home_chime_test', HOME_SRC)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -73,10 +81,10 @@ class HourlyChimeTests(unittest.TestCase):
         self.assertGreater(max(map(abs, full)), max(map(abs, quiet)) * 3.5)
 
     def test_routes_and_settings_proxy_exist(self):
-        home = (DEVICE / 'home/thinksmart-home.py').read_text(encoding='utf-8')
-        study = (DEVICE / 'study/thinksmart-study.py').read_text(encoding='utf-8')
-        api = (DEVICE / 'xiaozhi-client/thinksmart_client/settings_api.py').read_text(encoding='utf-8')
-        ui = (DEVICE / 'xiaozhi-client/web/v2/settings.js').read_text(encoding='utf-8')
+        home = HOME_SRC.read_text(encoding='utf-8')
+        study = STUDY_SRC.read_text(encoding='utf-8')
+        api = (CLIENT_SRC / 'thinksmart_client/settings_api.py').read_text(encoding='utf-8')
+        ui = (CLIENT_SRC / 'web/v2/settings.js').read_text(encoding='utf-8')
         self.assertIn("'/api/home/chime'", home)
         self.assertIn("'/api/home/chime/test'", home)
         self.assertIn("'/api/voice/prepare'", study)
