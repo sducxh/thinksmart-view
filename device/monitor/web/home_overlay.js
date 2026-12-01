@@ -87,6 +87,49 @@
   #tsMsgCard button:active{opacity:.9;transform:scale(.95);transition:transform .05s ease-out}
   #tsMsgCard button:disabled{opacity:.6}
   @media(prefers-reduced-motion:reduce){#tsHomeLayer,#tsSubLayer,#tsSubLayer *,#tsMsgCard *,#tsMsgCard *::after{animation:none!important;transition:none!important}}
+  /* ---------------- idle always-on clock ---------------- */
+  #tsAod{position:fixed;inset:0;z-index:12000;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#000;color:#eaf2ff;visibility:hidden;opacity:0;pointer-events:none;contain:strict;transition:opacity .28s ease,visibility 0s linear .28s;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans CJK SC","PingFang SC",sans-serif}
+  #tsAod.show{visibility:visible;opacity:1;pointer-events:auto;transition:opacity .35s ease,visibility 0s linear 0s}
+  #tsAod .a-clock{font-size:184px;font-weight:250;letter-spacing:-10px;line-height:1;font-variant-numeric:tabular-nums;color:#eef5ff;text-shadow:0 0 18px #9ec8ff18;will-change:transform}
+  #tsAod.classic .a-clock{font-size:158px;font-weight:700;letter-spacing:1px}
+  #tsAod.flip .a-clock{display:flex;align-items:center;justify-content:center;gap:22px;font-size:0;line-height:1;filter:drop-shadow(0 16px 24px #000b)}
+  #tsAod.flip .flip-pair{display:flex;align-items:center;gap:12px}
+  #tsAod.flip .flip-unit{--flip-w:128px;--flip-h:254px;position:relative;width:var(--flip-w);height:var(--flip-h);perspective:620px;perspective-origin:50% 50%;transform-style:preserve-3d;font-variant-numeric:tabular-nums}
+  #tsAod.flip .flip-unit:before{content:'';position:absolute;z-index:9;top:calc(50% - 1px);left:0;right:0;height:2px;background:linear-gradient(180deg,#080a0d,#343b44 55%,#11161c);box-shadow:0 -1px #0008,0 1px #98a5b21f;pointer-events:none}
+  #tsAod.flip .flip-half,#tsAod.flip .flip-flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:linear-gradient(180deg,#293b50,#182536);color:#f3f7fb;border:1px solid #435a71;box-shadow:inset 0 1px #ffffff20,inset 0 -1px #0008}
+  #tsAod.flip .flip-half.top,#tsAod.flip .flip-flap.top{top:0;border-radius:20px 20px 5px 5px;border-bottom:1px solid #080d14}
+  #tsAod.flip .flip-half.bottom,#tsAod.flip .flip-flap.bottom{bottom:0;border-radius:5px 5px 20px 20px;border-top:1px solid #4d637a;background:linear-gradient(180deg,#152130,#22344a)}
+  #tsAod.flip .flip-half .digit,#tsAod.flip .flip-flap .digit{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;font-size:196px;font-weight:800;letter-spacing:2px;line-height:1;text-shadow:0 2px 0 #0008}
+  #tsAod.flip .flip-half.top .digit,#tsAod.flip .flip-flap.top .digit{top:0}
+  #tsAod.flip .flip-half.bottom .digit,#tsAod.flip .flip-flap.bottom .digit{bottom:0}
+  #tsAod.flip .flip-half:after,#tsAod.flip .flip-flap:after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none}
+  #tsAod.flip .flip-half.top:after{background:linear-gradient(180deg,transparent 62%,#0005 100%)}
+  #tsAod.flip .flip-half.bottom:after{background:linear-gradient(180deg,#0006 0%,transparent 44%)}
+  #tsAod.flip .flip-flap{visibility:hidden;transform:translateZ(1px);transform-style:preserve-3d;backface-visibility:hidden;z-index:3;will-change:transform,opacity}
+  #tsAod.flip .flip-flap.top:after{background:linear-gradient(180deg,#0000 38%,#0004 84%,#0008 100%);opacity:0}
+  #tsAod.flip .flip-flap.bottom:after{background:linear-gradient(180deg,#0008 0%,#0004 24%,transparent 82%);opacity:.42}
+  #tsAod.flip .flip-unit.anim .flip-flap{visibility:visible}
+  #tsAod.flip .flip-unit.anim .flip-flap.top{transform-origin:50% 100%;animation:tsFlipTop .36s cubic-bezier(.42,0,.78,.62) both}
+  #tsAod.flip .flip-unit.anim .flip-flap.top:after{animation:tsFlipTopShade .36s linear both}
+  #tsAod.flip .flip-unit.anim .flip-flap.bottom{transform:rotateX(90deg);transform-origin:50% 0;animation:tsFlipBottom .41s .29s cubic-bezier(.16,.84,.31,1.08) both}
+  #tsAod.flip .flip-unit.anim .flip-flap.bottom:after{animation:tsFlipBottomShade .41s .29s linear both}
+  #tsAod.flip .flip-colon{position:relative;width:45px;height:254px;flex:none}
+  #tsAod.flip .flip-colon i{position:absolute;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:#9fc7e8;box-shadow:0 0 14px #74b9ef55,inset 0 1px #ffffff99}
+  #tsAod.flip .flip-colon i:first-child{top:33%;margin-top:-9px}
+  #tsAod.flip .flip-colon i:last-child{top:67%;margin-top:-9px}
+  #tsAod.flip .flip-ampm{align-self:flex-end;margin:0 0 34px 8px;color:#7793ad;font-size:28px;font-weight:700;letter-spacing:2px}
+  @keyframes tsFlipTop{0%{transform:rotateX(0deg) translateZ(1px)}9%{transform:rotateX(-4deg) translateZ(2px)}100%{transform:rotateX(-90deg) translateZ(3px)}}
+  @keyframes tsFlipBottom{0%{transform:rotateX(90deg) translateZ(3px)}70%{transform:rotateX(-4.5deg) translateZ(4px)}85%{transform:rotateX(2deg) translateZ(3px)}94%{transform:rotateX(-.6deg) translateZ(2px)}100%{transform:rotateX(0deg) translateZ(1px)}}
+  @keyframes tsFlipTopShade{0%{opacity:0}12%{opacity:.08}100%{opacity:.46}}
+  @keyframes tsFlipBottomShade{0%{opacity:.44}70%{opacity:.10}100%{opacity:0}}
+  #tsAod .a-date{margin-top:26px;display:flex;flex-direction:column;align-items:center;gap:7px;line-height:1.12;text-align:center}
+  #tsAod .a-date-main{font-size:36px;font-weight:500;letter-spacing:2px;color:#b9cfe5;text-shadow:0 1px 8px #a6c8e81c}
+  #tsAod .a-lunar{font-size:31px;font-weight:450;letter-spacing:2px;color:#859db5}
+  #tsAod .a-date [hidden]{display:none!important}
+  #tsAod .a-hint{position:absolute;bottom:28px;font-size:14px;letter-spacing:2px;color:#53677f;opacity:.7}
+  #tsAod.shift0 .a-clock{transform:translate(-1px,-1px)}#tsAod.shift1 .a-clock{transform:translate(1px,-1px)}
+  #tsAod.shift2 .a-clock{transform:translate(1px,1px)}#tsAod.shift3 .a-clock{transform:translate(-1px,1px)}
+  body.aod-mode>*:not(#tsAod):not(style):not(script){visibility:hidden!important;pointer-events:none!important}
   /* 2026-11-12: brightness panel taller for the 深色 / 浅色 row and in the home page's colours; light versions of the overlay layers */
   html.ts-light #tsHomeLayer,html.ts-light #tsHomeLayer iframe,html.ts-light #tsSubLayer,html.ts-light #tsSubLayer iframe,html.ts-light #tsSubErr{background:#e3dbce}
   html.ts-light #tsSubLoading{background:#e3dbce;color:#424449}
@@ -326,6 +369,151 @@
   html.ts-portrait.ts-rot270 #toast.on{transform:rotate(-90deg) translate(-50%,-100%)}
   `;
   document.head.appendChild(style);
+
+  /* ---------------- always-on display (AOD) ---------------- */
+  const aod = document.createElement('div');
+  aod.id = 'tsAod';
+  aod.innerHTML = '<div class="a-clock">--:--</div><div class="a-date"><span class="a-date-main"></span><span class="a-lunar"></span></div><div class="a-hint">轻触唤醒</div>';
+  document.body.appendChild(aod);
+  const aodClock = aod.querySelector('.a-clock'), aodDate = aod.querySelector('.a-date');
+  const aodDateMain = aod.querySelector('.a-date-main'), aodLunar = aod.querySelector('.a-lunar');
+  const CLIENT = 'http://127.0.0.1:8090';
+  let aodOn = false, aodCfg = null, aodPollBusy = false, aodLastPaint = -1;
+  let flipValues = {}, flipLayout = '';
+  let lunarCache = {key: '', text: '', loading: false, retryAt: 0};
+  function flipUnitHtml(unit) {
+    const half = pos => `<div class="flip-half ${pos}"><span class="digit"></span></div>`;
+    const flap = pos => `<div class="flip-flap ${pos}"><span class="digit"></span></div>`;
+    return `<div class="flip-unit" data-unit="${unit}">${half('top')}${half('bottom')}${flap('top')}${flap('bottom')}</div>`;
+  }
+  function flipPairHtml(prefix) {
+    return `<div class="flip-pair">${flipUnitHtml(`${prefix}-tens`)}${flipUnitHtml(`${prefix}-ones`)}</div>`;
+  }
+  function setUnitValue(unit, value, animate = true) {
+    const el = aodClock.querySelector(`[data-unit="${unit}"]`);
+    if (!el) return;
+    const old = flipValues[unit] || value;
+    const set = (selector, text) => { const n = el.querySelector(selector); if (n && n.textContent !== text) n.textContent = text; };
+    clearTimeout(el._flipTimer);
+    el.classList.remove('anim');
+    if (!animate || old === value) {
+      set('.flip-half.top .digit', value);
+      set('.flip-half.bottom .digit', value);
+      flipValues[unit] = value;
+      return;
+    }
+    set('.flip-half.top .digit', value);
+    set('.flip-half.bottom .digit', old);
+    set('.flip-flap.top .digit', old);
+    set('.flip-flap.bottom .digit', value);
+    void el.offsetWidth;
+    el.classList.add('anim');
+    el._flipTimer = setTimeout(() => {
+      el.classList.remove('anim');
+      set('.flip-half.top .digit', value);
+      set('.flip-half.bottom .digit', value);
+    }, 720);
+    flipValues[unit] = value;
+  }
+  function paintFlip(hh, mm, ss, ampm, showSeconds) {
+    const layout = `flip:${showSeconds ? 1 : 0}:${ampm ? 1 : 0}`;
+    if (flipLayout !== layout || !aodClock.querySelector('[data-unit="hour-tens"]')) {
+      flipLayout = layout;
+      flipValues = {};
+      aodClock.innerHTML = `${flipPairHtml('hour')}<div class="flip-colon"><i></i><i></i></div>${flipPairHtml('minute')}${showSeconds ? '<div class="flip-colon"><i></i><i></i></div>' + flipPairHtml('second') : ''}${ampm ? `<div class="flip-ampm">${ampm.trim()}</div>` : ''}`;
+    }
+    const digits = {'hour-tens': hh[0], 'hour-ones': hh[1], 'minute-tens': mm[0], 'minute-ones': mm[1]};
+    if (showSeconds) { digits['second-tens'] = ss[0]; digits['second-ones'] = ss[1]; }
+    for (const [unit, value] of Object.entries(digits)) setUnitValue(unit, value);
+  }
+  function refreshLunarDate(now) {
+    const key = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+    if (lunarCache.key !== key) lunarCache = {key, text: '', loading: false, retryAt: 0};
+    if (lunarCache.text || lunarCache.loading || Date.now() < lunarCache.retryAt) return;
+    lunarCache.loading = true;
+    const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    fetch(`${HOME}/api/home/calendar?ym=${ym}`, {cache: 'no-store'})
+      .then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status))))
+      .then(d => {
+        if (lunarCache.key !== key) return;
+        const t = d && d.today ? d.today : {};
+        lunarCache.text = [t.lunar, t.year].filter(Boolean).join(' · ');
+        lunarCache.loading = false;
+        paintAodDate(new Date(), aodCfg || {});
+      })
+      .catch(() => {
+        if (lunarCache.key !== key) return;
+        lunarCache.loading = false;
+        lunarCache.retryAt = Date.now() + 60000;
+      });
+  }
+  function paintAodDate(now, c) {
+    const parts = [];
+    if (c.show_date !== false) parts.push(`${now.getMonth() + 1}月${now.getDate()}日`);
+    if (c.show_weekday !== false) parts.push(`星期${'日一二三四五六'[now.getDay()]}`);
+    const main = parts.join(' ');
+    const lunar = c.show_lunar === false ? '' : lunarCache.text;
+    if (aodDateMain.textContent !== main) aodDateMain.textContent = main;
+    if (aodLunar.textContent !== lunar) aodLunar.textContent = lunar;
+    aodDateMain.hidden = !main;
+    aodLunar.hidden = !lunar;
+    aodDate.style.display = main || lunar ? '' : 'none';
+    if (c.show_lunar !== false) refreshLunarDate(now);
+  }
+  function paintAodClock(force = false) {
+    const now = new Date(), key = Math.floor(now.getTime() / 1000);
+    if (!force && key === aodLastPaint) return;
+    aodLastPaint = key;
+    const c = aodCfg || {};
+    let h = now.getHours();
+    const ampm = c.hour24 === false ? (h >= 12 ? ' PM' : ' AM') : '';
+    if (c.hour24 === false) h = h % 12 || 12;
+    const hh = String(h).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    const text = `${hh}:${mm}${c.show_seconds ? ':' + ss : ''}${ampm}`;
+    if (c.style === 'flip') paintFlip(hh, mm, ss, ampm, !!c.show_seconds);
+    else {
+      flipLayout = '';
+      if (aodClock.textContent !== text) aodClock.textContent = text;
+    }
+    paintAodDate(now, c);
+    aod.classList.toggle('classic', c.style === 'classic');
+    aod.classList.toggle('flip', c.style === 'flip');
+    for (let i = 0; i < 4; i++) aod.classList.toggle(`shift${i}`, c.pixel_shift !== false && Math.floor(now.getMinutes() / 3) % 4 === i);
+  }
+  function setAod(on) {
+    if (on === aodOn) return;
+    aodOn = on;
+    aod.classList.toggle('show', on);
+    document.body.classList.toggle('aod-mode', on);
+    if (on) paintAodClock(true);
+  }
+  async function syncAod() {
+    if (aodPollBusy) return;
+    aodPollBusy = true;
+    try {
+      const r = await fetch(`${isXZ ? '' : CLIENT}/api/display`, {cache: 'no-store'});
+      if (r.ok) {
+        const d = await r.json();
+        aodCfg = d.clock || aodCfg;
+        setAod(!!d.aod);
+      }
+    } catch (e) {}
+    finally { aodPollBusy = false; }
+  }
+  aod.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    setAod(false);
+    fetch(`${isXZ ? '' : CLIENT}/api/display/wake`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: '{}'}).catch(() => {});
+  }, {capture: true, passive: false});
+  addEventListener('ts-apps-changed', () => {
+    try { frame?.contentWindow?.postMessage({ts: 'home', refreshApps: true}, HOME); } catch (e) {}
+  });
+  setInterval(syncAod, 1000);
+  setInterval(() => { if (aodOn) paintAodClock(); }, 250);
+  syncAod();
 
   /* ---------------- unified settings trigger (legacy standalone /display iframe retired) ---------------- */
   let brightBtn = null, brightFrame = null, homeFrameRef = null, orReleaseChildTouch = () => {};
@@ -1323,7 +1511,7 @@
     if (d.ready) { homeOk = true; lastHomeVis = null; clearTimeout(readyTimer); clearTimeout(bootRetryTimer); apply(); scheduleIdlePrewarm(); return; }
     if (d.cmd === 'xiaozhi') {
       if (d.then === 'settings') {
-        openUnifiedSettings(true);
+        openUnifiedSettings(d.section || true);
       } else if (!document.body.classList.contains('ringing')) {
         wakeXiaomai();
       }

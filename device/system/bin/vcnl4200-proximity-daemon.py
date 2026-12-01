@@ -28,6 +28,7 @@ ALS_RESULT = Path("/run/user/1000/thinksmart-als.json")
 USER_BRIGHTNESS_PATH = Path("/run/user/1000/user_brightness")
 LEGACY_USER_BRIGHTNESS_PATH = Path("/tmp/user_brightness")
 HINT_PATH = Path("/run/user/1000/thinksmart-screen.json")
+AOD_FLAG_PATH = Path("/run/user/1000/thinksmart-aod")
 MODE_PATH = Path("/var/lib/thinksmart-monitor/display.json")
 _DEFAULT_RUNTIME_DIR = Path("/run/user/1000")
 NIGHT_FROM, NIGHT_TO = (0, 0), (6, 30)
@@ -476,6 +477,10 @@ class ProximitySensor:
         except Exception as e:
             logger.warning(f"Backlight write failed: {e}")
         if woke:
+            try:
+                AOD_FLAG_PATH.unlink(missing_ok=True)
+            except OSError:
+                pass
             self._last_wake_time = now
 
     def run(self):
@@ -493,8 +498,9 @@ class ProximitySensor:
                 try:
                     # Check brightness
                     brightness = self.get_brightness()
-                    was_blanked = self.last_brightness is not None and self.last_brightness <= BLANK_BRIGHTNESS
-                    is_blanked = (brightness <= BLANK_BRIGHTNESS) if brightness is not None else was_blanked
+                    aod_now = AOD_FLAG_PATH.exists()
+                    was_blanked = (self.last_brightness is not None and self.last_brightness <= BLANK_BRIGHTNESS) or aod_now
+                    is_blanked = ((brightness <= BLANK_BRIGHTNESS) if brightness is not None else was_blanked) or aod_now
                     if brightness is not None and was_blanked and not is_blanked:
                         self.last_als = None
                     self.poll_als(10.0 if is_blanked else 3.0)

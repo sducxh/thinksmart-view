@@ -15,13 +15,13 @@ from urllib.parse import urlencode
 import aiohttp
 from aiohttp import web
 
-from . import __version__, assistant
+from . import __version__, assistant, config
 from .app import local_ip
 
 HOME, MUSIC, STUDY = 'http://127.0.0.1:8095', 'http://127.0.0.1:8091', 'http://127.0.0.1:8093'
 MUSIC_KEYS = {'quality_level', 'max_cache_mb', 'radio_audio_mode', 'play_mode', 'wake', 'wake_time', 'sleep_volume'}
 STUDY_KEYS = {'interval', 'cooldown', 'min_gap', 'auto_off_hours', 'burst_frames', 'burst_gap'}
-PARTS = ('assistant', 'music', 'home', 'study', 'system')
+PARTS = ('assistant', 'music', 'home', 'study', 'system', 'clock', 'apps')
 MAX_BODY = 16384
 
 
@@ -161,7 +161,14 @@ def register(app, client, origin_ok):
         facts = await asyncio.get_running_loop().run_in_executor(None, device_facts)
         return {'system': {**facts, **client.health(), 'mic': client.keys.mic_on, 'state': client.state}}
 
-    readers = {'assistant': read_assistant, 'music': read_music, 'home': read_home, 'study': read_study, 'system': read_system}
+    async def read_clock():
+        return {'clock': config.normalize_clock(client.clock)}
+
+    async def read_apps():
+        return {'apps': {'hidden_apps': list(client.hidden_apps), 'hideable': list(config.HIDEABLE_APPS)}}
+
+    readers = {'assistant': read_assistant, 'music': read_music, 'home': read_home, 'study': read_study,
+               'system': read_system, 'clock': read_clock, 'apps': read_apps}
 
     async def get(request):
         part = request.query.get('part') or ''
@@ -259,7 +266,26 @@ def register(app, client, origin_ok):
             return '正在重启设备'
         raise Failed('不支持的操作', 400)
 
-    writers = {'assistant': set_assistant, 'music': set_music, 'home': set_home, 'study': set_study, 'system': set_system}
+    async def set_clock(values):
+        if set(values) - set(config.DEFAULTS['clock']):
+            raise Failed('不支持的时钟设置项', 400)
+        try:
+            await client.set_clock(values)
+        except ValueError as e:
+            raise Failed(str(e), 400) from None
+        return ''
+
+    async def set_apps(values):
+        if set(values) != {'hidden_apps'}:
+            raise Failed('只支持设置 hidden_apps', 400)
+        try:
+            await client.set_hidden_apps(values['hidden_apps'])
+        except ValueError as e:
+            raise Failed(str(e), 400) from None
+        return ''
+
+    writers = {'assistant': set_assistant, 'music': set_music, 'home': set_home, 'study': set_study,
+               'system': set_system, 'clock': set_clock, 'apps': set_apps}
 
     async def post(request):
         if not origin_ok(request):

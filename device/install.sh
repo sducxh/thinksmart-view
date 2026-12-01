@@ -325,10 +325,18 @@ rm -rf \
   /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/config/assets/wakeup_words.wav \
   /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/config/assets/max_output_size.wav
 install -d -o ubuntu -g ubuntu -m 0700 /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data
-install -o ubuntu -g ubuntu -m 0644 \
-  "$SCRIPT_DIR/xiaozhi-hub/main/xiaozhi-server/data/.config.example.yaml" \
-  /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.example.yaml
+# Upstream source snapshots do not always ship data/.config.example.yaml. Existing device
+# configuration is preserved below; only copy the example when the source actually has it.
+if [ -f "$SCRIPT_DIR/xiaozhi-hub/main/xiaozhi-server/data/.config.example.yaml" ]; then
+  install -o ubuntu -g ubuntu -m 0644 \
+    "$SCRIPT_DIR/xiaozhi-hub/main/xiaozhi-server/data/.config.example.yaml" \
+    /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.example.yaml
+fi
 if [ ! -f /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.yaml ]; then
+  if [ ! -f "$SCRIPT_DIR/xiaozhi-hub/main/xiaozhi-server/data/.config.example.yaml" ]; then
+    echo "[ERROR] 缺少 Hub 初始配置模板，且设备上也没有 data/.config.yaml" >&2
+    exit 1
+  fi
   install -o ubuntu -g ubuntu -m 0600 \
     "$SCRIPT_DIR/xiaozhi-hub/main/xiaozhi-server/data/.config.example.yaml" \
     /home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.yaml

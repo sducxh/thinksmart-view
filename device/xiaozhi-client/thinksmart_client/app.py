@@ -229,7 +229,17 @@ class Client:
         self.preview_lock = asyncio.Lock()
         self.display = None
         self._silent_close = False
-        self.screen = Screen()
+        try:
+            self.clock = config.normalize_clock(cfg.get('clock'))
+        except ValueError as e:
+            log.warning('invalid clock settings (%s), using the default', e)
+            self.clock = config.normalize_clock(None)
+        try:
+            self.hidden_apps = config.normalize_hidden_apps(cfg.get('hidden_apps'))
+        except ValueError as e:
+            log.warning('invalid hidden_apps (%s), using the default', e)
+            self.hidden_apps = []
+        self.screen = Screen(clock=self.clock)
         level = cfg.get('brightness')
         if isinstance(level, bool) or not isinstance(level, (int, float)):
             log.warning('invalid brightness %r, using 100', level)
@@ -361,6 +371,7 @@ class Client:
                 'recognising': self.recognising or self.awaiting_text,
                 'mic': self.keys.mic_on,
                 'brightness': self.brightness(), 'screen_off': self.screen_off,
+                'clock': self.clock, 'hidden_apps': self.hidden_apps,
                 'volume': self.volume}
 
     def mic_off_toast(self):
@@ -1271,6 +1282,23 @@ class Client:
         log.info('screen-off: %s', self.screen_off)
         self.set_state(self.state)
         return self.screen_off
+
+    async def set_clock(self, changes):
+        """Page: merge validated idle-clock settings and pass them to the backlight owner."""
+        self.clock = config.normalize_clock(self.clock, changes)
+        config.save(clock=self.clock)
+        self.screen.set_clock(self.clock)
+        log.info('clock: %s', self.clock)
+        self.set_state(self.state)
+        return self.clock
+
+    async def set_hidden_apps(self, hidden_apps):
+        """Page: persist which optional home-dock tiles are hidden; services keep running."""
+        self.hidden_apps = config.normalize_hidden_apps(hidden_apps)
+        config.save(hidden_apps=self.hidden_apps)
+        log.info('hidden apps: %s', self.hidden_apps)
+        self.set_state(self.state)
+        return self.hidden_apps
 
     # ---- volume: the device's (keys, voice, the page) and the alarms' own ----
 

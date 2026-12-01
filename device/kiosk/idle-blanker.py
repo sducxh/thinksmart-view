@@ -31,6 +31,7 @@ IDLE_TIMEOUT     = 1800     # seconds before blanking
 POLL_INTERVAL    = 0.2      # a wake word must light the screen before the chime ends
 RUNTIME_DIR      = Path(os.environ.get("XDG_RUNTIME_DIR", "/run/user/1000"))
 HINT_PATH        = RUNTIME_DIR / "thinksmart-screen.json"
+AOD_FLAG_PATH    = RUNTIME_DIR / "thinksmart-aod"
 MIRROR_FLAG_PATH = RUNTIME_DIR / "uxplay-mirroring-active"
 INTERCOM_FLAG_PATH = RUNTIME_DIR / "intercom-call-active"
 USER_BRIGHTNESS_PATH = RUNTIME_DIR / "user_brightness"
@@ -41,6 +42,7 @@ MIN_BRIGHTNESS   = 2000     # readable automatic floor; WLED goes dark below ~12
 BLANK_BRIGHTNESS = 10
 DIM_BRIGHTNESS   = 1600     # sleep hours (WLED goes dark below ~1200)
 MANUAL_MIN       = 1400     # the user's 0% (hint "brightness"); thinksmart-client mirrors it
+AOD_MIN_BRIGHTNESS = 700    # idle clock floor: lower than the normal slider without panel cut-off
 NIGHT_FROM, NIGHT_TO = (0, 0), (6, 30)   # 付总 11-12: the night, every day
 NIGHT_LEVEL      = MANUAL_MIN   # a screen lit in the night / on the sleep night view starts here
 NIGHT_VIEW_PATH  = RUNTIME_DIR / "thinksmart-night-view"     # {"until": epoch}: the music service's night view is up
@@ -69,6 +71,11 @@ ALS_STEP_DOWN    = 160     # dim gently when it gets dark
 ALS_HOLD         = 60      # smoothed-target changes smaller than this (~2%) are ignored
 ALS_SNAP         = 150     # within this distance, go straight to the target
 ALS_MEDIAN       = 3       # a change must last through this many readings (3 s apart)
+CLOCK_DEFAULTS = {
+    'enabled': True, 'style': 'flip', 'max_level': 18,
+    'show_date': True, 'show_weekday': True, 'show_lunar': True,
+    'show_seconds': False, 'hour24': True, 'pixel_shift': True,
+}
 
 
 logging.basicConfig(
@@ -289,6 +296,47 @@ def next_brightness(current, target):
         return target
     step = min(ALS_STEP_UP, diff * 0.5) if diff > 0 else max(-ALS_STEP_DOWN, diff * 0.4)
     return round(current + step)
+
+
+def clock_settings(value):
+    """Read the complete card setting from the client hint, tolerating old/missing fields."""
+    out = dict(CLOCK_DEFAULTS)
+    if isinstance(value, dict):
+        out.update({k: value[k] for k in out if k in value})
+    if out.get('style') not in ('modern', 'classic', 'flip'):
+        out['style'] = CLOCK_DEFAULTS['style']
+    for key in ('enabled', 'show_date', 'show_weekday', 'show_lunar',
+                'show_seconds', 'hour24', 'pixel_shift'):
+        if type(out.get(key)) is not bool:
+            out[key] = CLOCK_DEFAULTS[key]
+    cap = out.get('max_level')
+    if isinstance(cap, bool) or not isinstance(cap, int) or not 0 <= cap <= 60:
+        out['max_level'] = CLOCK_DEFAULTS['max_level']
+    return out
+
+
+def aod_brightness(lux, settings):
+    """Follow room light between the AOD floor and its configured cap."""
+    cap = max(0, min(60, int(settings.get('max_level', CLOCK_DEFAULTS['max_level']))))
+    if not cap:
+        return AOD_MIN_BRIGHTNESS
+    pct = lux_to_level(lux if lux is not None else 0.0) * cap / 100.0
+    pct = max(0.0, min(float(cap), pct))
+    return AOD_MIN_BRIGHTNESS + round((MAX_BRIGHTNESS - AOD_MIN_BRIGHTNESS) * pct / 100.0)
+
+
+def set_aod_flag(enabled):
+    try:
+        if enabled:
+            tmp = AOD_FLAG_PATH.with_name(AOD_FLAG_PATH.name + '.tmp')
+            if tmp.is_symlink() or AOD_FLAG_PATH.is_symlink():
+                return
+            tmp.write_text('1\n', encoding='ascii')
+            os.replace(tmp, AOD_FLAG_PATH)
+        else:
+            AOD_FLAG_PATH.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("AOD state write failed: %s", exc)
 
 
 class AmbientFilter:
@@ -526,21 +574,25 @@ def _run(preview=None):
 def _run_loop(fds, preview=None):
 
     cur_init_bl = get_brightness()
+    init_hint = read_json(HINT_PATH)
+    aod_settings = clock_settings(init_hint.get('clock') if isinstance(init_hint, dict) else None)
     last_input    = time.monotonic()
     last_render_check = None
     last_logged_als = None
     last_als      = None
+    last_aod_als  = None
     last_wake     = None
-    blanked       = bool(cur_init_bl is not None and cur_init_bl <= BLANK_BRIGHTNESS)
+    aod           = AOD_FLAG_PATH.exists() and aod_settings['enabled']
+    if AOD_FLAG_PATH.exists() and not aod:
+        set_aod_flag(False)
+    blanked       = bool(not aod and cur_init_bl is not None and cur_init_bl <= BLANK_BRIGHTNESS)
     target_brightness = read_user_brightness()
     last_written_ub = None
     als_filter    = AmbientFilter()
     hint_mtime    = None
     hint_seq      = None
-    if blanked:
-        init_hint = read_json(HINT_PATH)
-        if isinstance(init_hint, dict) and init_hint.get("seq") is not None and not init_hint.get("hold"):
-            hint_seq = init_hint.get("seq")
+    if isinstance(init_hint, dict) and init_hint.get("seq") is not None and not init_hint.get("hold"):
+        hint_seq = init_hint.get("seq")
     mode_sig      = None
     mode_data     = {}
     hold          = False          # a voice conversation is going: never blank
@@ -560,7 +612,7 @@ def _run_loop(fds, preview=None):
 
     if blanked and not (MIRROR_FLAG_PATH.exists() or INTERCOM_FLAG_PATH.exists()):
         set_blank_render_paused(True)
-    elif not blanked:
+    else:
         set_blank_render_paused(False)
 
     def awake_brightness():
@@ -591,10 +643,12 @@ def _run_loop(fds, preview=None):
     prev_overlay_active = False
 
     def wake(why):
-        nonlocal blanked, last_wake, target_brightness, night_hold
+        nonlocal blanked, aod, last_wake, target_brightness, night_hold
         night_hold = bool(night_view or in_night())
         logger.info(f"{why} -- restoring brightness" + (" (night: lowest)" if night_hold else ""))
         last_wake = None if switched_to_auto else time.monotonic()
+        set_aod_flag(False)
+        aod = False
         set_blank_render_paused(False)
         awake_bl = awake_brightness()
         set_brightness(awake_bl)
@@ -605,7 +659,7 @@ def _run_loop(fds, preview=None):
         nonlocal switched_to_auto, last_rescan, last_logged_hold_to, preview_level, mode_sig, mode_data, hint_mtime, hint_seq
         nonlocal client_level, dim, manual, night_hold, last_als, last_wake, idle_timeout, timeout, last_input, hold
         nonlocal last_flags, night_view, target_brightness, sunrise_seen, sunrise, sunrise_lvl, back
-        nonlocal blanked, last_render_check, last_logged_als, last_written_ub, prev_overlay_active
+        nonlocal blanked, aod, aod_settings, last_render_check, last_logged_als, last_written_ub, prev_overlay_active, last_aod_als
         switched_to_auto = False
         now_r = time.monotonic()
         if now_r - last_rescan >= 10.0:
@@ -623,7 +677,7 @@ def _run_loop(fds, preview=None):
                 poll_wait = 0.2
             elif sunrise is not None or had_preview:
                 poll_wait = 0.5
-            elif blanked:
+            elif blanked or aod:
                 poll_wait = RENDER_RECHECK
             else:
                 ov_on = MIRROR_FLAG_PATH.exists() or INTERCOM_FLAG_PATH.exists()
@@ -642,6 +696,8 @@ def _run_loop(fds, preview=None):
         mode_explicitly_saved = (prev_mode_sig is not None and mode_sig != prev_mode_sig)
         hint_mtime, hint = read_hint(hint_mtime)
         if hint is not None:
+            if 'clock' in hint:
+                aod_settings = clock_settings(hint.get('clock'))
             b = hint.get("brightness", 100)
             client_level = b if (not isinstance(b, bool) and isinstance(b, (int, float)) and math.isfinite(b) and 0 <= b <= 100) else 100
             new_dim = bool(hint.get("dim"))
@@ -679,8 +735,11 @@ def _run_loop(fds, preview=None):
                     last_logged_hold_to = (hold, timeout)
                     logger.info(f"Voice client: hold={hold} timeout={timeout}s")
                 cur_vbl = get_brightness()
-                if blanked or (cur_vbl is not None and cur_vbl <= BLANK_BRIGHTNESS):
+                if blanked or aod or (cur_vbl is not None and cur_vbl <= BLANK_BRIGHTNESS):
                     wake("Voice client")
+
+        if aod and not AOD_FLAG_PATH.exists():
+            wake("External AOD wake")
 
         # The separate brightness panel can change mode without touching voice hints.
         auto_mode = automatic_for({'brightness': client_level}, mode_data)
@@ -721,7 +780,10 @@ def _run_loop(fds, preview=None):
                 sunrise_seen, sunrise, sunrise_lvl, back = sr["start"], sr, None, None
                 logger.info(f"Sunrise (温柔叫醒): {start_lvl} -> {sr['to']} over {int(sr['ramp'])}s")
                 night_hold = False
-                if blanked:   # wake at the screen's own level, then brighten
+                if blanked or aod:   # wake at the screen's own level, then brighten
+                    if aod:
+                        set_aod_flag(False)
+                        aod = False
                     set_blank_render_paused(False)
                     sunrise_lvl = target_brightness = start_lvl
                     set_brightness(sunrise_lvl)
@@ -735,7 +797,7 @@ def _run_loop(fds, preview=None):
             last_input = now
             timeout = idle_timeout
             cur_ibl = get_brightness()
-            if blanked or (cur_ibl is not None and cur_ibl <= BLANK_BRIGHTNESS):
+            if blanked or aod or (cur_ibl is not None and cur_ibl <= BLANK_BRIGHTNESS):
                 wake("Input detected")
                 now = time.monotonic()
         if sunrise is not None:
@@ -780,7 +842,7 @@ def _run_loop(fds, preview=None):
             blanked   = False
 
         if back is not None:
-            if blanked or sunrise is not None:
+            if blanked or aod or sunrise is not None:
                 back = None
             else:
                 x = min(1.0, (now - back["at"]) / 3.0)
@@ -795,7 +857,7 @@ def _run_loop(fds, preview=None):
             last_input = now
             timeout    = idle_timeout
             idle_secs = 0
-            if blanked:
+            if blanked or aod:
                 wake("AirPlay/Intercom Active")
                 brightness = target_brightness
                 now = time.monotonic()
@@ -803,7 +865,7 @@ def _run_loop(fds, preview=None):
             set_blank_render_paused(False)
         prev_overlay_active = overlay_active
 
-        if not blanked and not hold and sunrise is None and not overlay_active and brightness is not None and brightness <= BLANK_BRIGHTNESS:
+        if not blanked and not aod and not hold and sunrise is None and not overlay_active and brightness is not None and brightness <= BLANK_BRIGHTNESS:
             logger.info("Screen blanked externally -- pausing renderer")
             blanked = True
             set_blank_render_paused(True)
@@ -813,7 +875,29 @@ def _run_loop(fds, preview=None):
                 last_render_check = now
                 set_blank_render_paused(True)
 
-        if not blanked:
+        if not blanked and aod:
+            if not aod_settings.get('enabled', True):
+                logger.info("AOD disabled -- switching to blank")
+                set_aod_flag(False)
+                aod = False
+                if set_brightness(BLANK_BRIGHTNESS):
+                    blanked = True
+                    set_blank_render_paused(True)
+            elif last_aod_als is None or now - last_aod_als >= ALS_INTERVAL:
+                last_aod_als = now
+                lux = read_als()
+                if lux is not None:
+                    smooth = als_filter.add(lux, now)
+                    new_target = aod_brightness(smooth, aod_settings)
+                    current = brightness if brightness is not None else target_brightness
+                    stepped = next_brightness(current, new_target)
+                    if stepped != current:
+                        set_brightness(stepped)
+                        target_brightness = stepped
+                        logger.info("AOD ALS: %.2f lux (smoothed %.2f) -> cap %d%% (target %d, now %d)",
+                                    lux, smooth, aod_settings['max_level'], new_target, stepped)
+
+        if not blanked and not aod:
             # ALS auto-brightness while screen is on (not in the sleep hours or at the user's level)
             if (not dim and manual is None and sunrise is None and not night_view
                     and (last_als is None or now - last_als >= ALS_INTERVAL) and (last_wake is None or now - last_wake >= ALS_WAKE_COOL)):
@@ -842,13 +926,23 @@ def _run_loop(fds, preview=None):
                         write_user_brightness(current)
                         last_written_ub = current
 
-            # Blank on idle (never during a voice conversation, AirPlay mirroring, Intercom call, or screen-off off)
+            # Enter AOD or a true blank on idle. AOD deliberately keeps WebKit running so the clock updates.
             if not hold and not overlay_active and idle_timeout and idle_secs >= timeout:
-                logger.info(f"Idle for {idle_secs:.1f}s -- blanking screen")
-                if set_brightness(BLANK_BRIGHTNESS):
-                    logger.info("Screen blanked")
-                    blanked = True
-                    set_blank_render_paused(True)
+                if aod_settings.get('enabled', True):
+                    target = aod_brightness(read_als(), aod_settings)
+                    logger.info("Idle for %.1fs -- entering AOD (%d)", idle_secs, target)
+                    last_aod_als = now
+                    set_blank_render_paused(False)
+                    set_aod_flag(True)
+                    aod = True
+                    if set_brightness(target):
+                        target_brightness = target
+                else:
+                    logger.info(f"Idle for {idle_secs:.1f}s -- blanking screen")
+                    if set_brightness(BLANK_BRIGHTNESS):
+                        logger.info("Screen blanked")
+                        blanked = True
+                        set_blank_render_paused(True)
 
     try:
         while True:
@@ -856,7 +950,8 @@ def _run_loop(fds, preview=None):
     except (SystemExit, KeyboardInterrupt):
         logger.info("Signal -- restoring brightness and exiting")
         set_blank_render_paused(False)
-        if blanked:
+        set_aod_flag(False)
+        if blanked or aod:
             set_brightness(awake_brightness())
         raise
 

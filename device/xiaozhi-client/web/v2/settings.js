@@ -2,7 +2,7 @@
 // 一栏打开时才去读（GET /api/settings?part=…），改一项存一项（POST /api/settings），界面先变、没存上再变回来。
 // 亮度、主题、音量、熄屏、Wi-Fi、蓝牙、AirPlay、清除、关机、对话在 app.js 里。
 (() => {
-  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', sys: 'system' };
+  const PART = { voice: 'assistant', weather: 'home', music: 'music', study: 'study', sys: 'system', display: ['clock', 'apps'] };
   const D = {};            // last known values per part: assistant, voice, music, home, study, system
   const loadedAt = {};
   const pending = {};      // part -> { values, timer }: changes waiting to be sent
@@ -41,7 +41,7 @@
       return { ok: false, error: '没有响应，稍后再试' };
     } finally { clearTimeout(t); }
   };
-  const take = j => { for (const k of ['assistant', 'voice', 'music', 'home', 'study', 'system']) if (k in j && (j.ok || j[k] !== null || D[k] === undefined)) D[k] = j[k]; };
+  const take = j => { for (const k of ['assistant', 'voice', 'music', 'home', 'study', 'system', 'clock', 'apps']) if (k in j && (j.ok || j[k] !== null || D[k] === undefined)) D[k] = j[k]; };
 
   const failedPart = {};
   async function load(part, force) {
@@ -74,6 +74,7 @@
       else {
         if (!pending[part]) setSaveBadge('ok');
         if (j.note) toast(j.note);
+        if (part === 'apps') window.dispatchEvent(new CustomEvent('ts-apps-changed'));
       }
       if (!j.ok && !(part in j)) load(part, true);
     } finally {
@@ -366,6 +367,39 @@
       + f('内存 · 温度', `${s.mem ? '空闲 ' + gb(s.mem.available) : '—'}${s.temp != null ? ` · ${s.temp}°` : ''}`));
   }
 
+  /* ---- 显示：底栏可见性 + 常显时钟 ---- */
+  const APP_LABEL = { clock: '时钟', music: '音乐', focus: '专注睡眠', messages: '闹钟留言', server: '服务器', tutor: 'AI讲题' };
+  function paintDockApps() {
+    const a = D.apps;
+    if (a === undefined) return;
+    if (!a) return put('dockAppsBody', down('客户端设置'));
+    const hideable = Array.isArray(a.hideable) ? a.hideable : Object.keys(APP_LABEL);
+    const hidden = val('apps', 'hidden_apps', Array.isArray(a.hidden_apps) ? a.hidden_apps : []);
+    const html = hideable.map(id => row(APP_LABEL[id] || id,
+      hidden.includes(id) ? '已从底栏收起 · 后台仍运行' : '显示在主页底栏',
+      `<button class="switch" role="switch" aria-checked="${!hidden.includes(id)}" aria-label="显示${esc(APP_LABEL[id] || id)}" data-c="app-visibility" data-v="${esc(id)}"><i></i></button>`)).join('');
+    put('dockAppsBody', html || '<div class="loading">没有可配置的应用</div>');
+  }
+
+  function paintClock() {
+    const c = D.clock;
+    if (c === undefined) return;
+    if (!c) return put('clockBody', down('客户端设置'));
+    const cap = val('clock', 'max_level', c.max_level);
+    const style = val('clock', 'style', c.style);
+    const html = row('空闲常显时钟', '熄屏后保持低亮，时间持续刷新', sw('clock', 'enabled', c.enabled, '常显时钟'))
+      + row('时钟样式', '', seg('clock', 'style', style, [['modern', '简约'], ['classic', '粗体'], ['flip', '翻页']]))
+      + row('亮度上限', cap ? '在暗处从最低亮度开始，随光线升高但仍不超过此上限' : '固定为最低亮度，不随环境光变化',
+        step('clock', 'max_level', cap, 0, 60, 2, x => x ? x + '%' : '最暗'))
+      + row('日期', '', sw('clock', 'show_date', c.show_date, '显示日期'))
+      + row('星期', '', sw('clock', 'show_weekday', c.show_weekday, '显示星期'))
+      + row('农历', '日期下方显示农历与干支年', sw('clock', 'show_lunar', c.show_lunar, '显示农历'))
+      + row('秒数', '', sw('clock', 'show_seconds', c.show_seconds, '显示秒数'))
+      + row('24 小时制', '', sw('clock', 'hour24', c.hour24, '使用 24 小时制'))
+      + row('像素位移', '每隔几分钟轻微移动，减少静态残影', sw('clock', 'pixel_shift', c.pixel_shift, '开启像素位移'));
+    put('clockBody', html);
+  }
+
   function paint() {
     if (!$('settings').classList.contains('on')) return;
     if (cur === 'voice') paintVoice();
@@ -373,6 +407,7 @@
     else if (cur === 'music') paintMusic();
     else if (cur === 'study') paintStudy();
     else if (cur === 'sys') paintSys();
+    else if (cur === 'display') { paintDockApps(); paintClock(); }
   }
 
   /* ---- 点按 ---- */
@@ -382,6 +417,13 @@
     if (!b) return;
     const { c, p, k } = b.dataset;
     if (c === 'sw') change(p, { [k]: b.getAttribute('aria-checked') !== 'true' });
+    else if (c === 'app-visibility') {
+      if (!D.apps) return;
+      const id = b.dataset.v;
+      const curHidden = val('apps', 'hidden_apps', D.apps.hidden_apps || []);
+      const next = curHidden.includes(id) ? curHidden.filter(x => x !== id) : [...curHidden, id];
+      change('apps', { hidden_apps: next }, 120);
+    }
     else if (c === 'seg') {
       if (p === 'assistant' && k === 'edge_voice') advOpen.edgeVoices = false;
       if (!b.classList.contains('on')) change(p, { [k]: b.dataset.v });
@@ -499,7 +541,7 @@
     if (j && j.ok) {
       take(j);
       const now = Date.now();
-      for (const p of ['assistant', 'home', 'music', 'study', 'system']) {
+      for (const p of ['assistant', 'home', 'music', 'study', 'system', 'clock', 'apps']) {
         if (D[p] !== undefined && D[p] !== null) loadedAt[p] = now;
       }
       paint();

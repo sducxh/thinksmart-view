@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "note": "主页底部的磁贴。group: app = 功能磁贴（彩色方块图标，七个排一行），quick = 另起一行的快捷开关（sub 是副标题，现在都收起来了）。2026-11-25：「亮度」并入「设置」，「设置」排在「AI讲题」后面。color 写一个颜色。action.type 支持 xiaozhi / xiaozhi-settings / navigate(url 需在 home_overlay.js 白名单) / brightness / study-toggle / focus / messages / sleep（一键按上次的睡眠组合开始，目前没放在底栏）",
+  "version": 5,
+  "note": "主页底部的磁贴。group: app = 功能磁贴（默认八个排一行），quick = 另起一行的快捷开关。2026-12-01：新增「时钟」，统一打开设置里的常显时钟；客户端的 hidden_apps 会在 /apps.json 读取时动态隐藏可选磁贴，不停止后台服务。action.type 支持 xiaozhi / xiaozhi-settings / clock-settings / navigate(url 需在 home_overlay.js 白名单) / brightness / study-toggle / focus / messages / sleep",
   "apps": [
     {
       "id": "xiaozhi",
@@ -41,6 +41,16 @@
       "color": "#f5c04a",
       "action": {
         "type": "messages"
+      }
+    },
+    {
+      "id": "clock",
+      "group": "app",
+      "title": "时钟",
+      "icon": "clock",
+      "color": "#9ec8ff",
+      "action": {
+        "type": "clock-settings"
       }
     },
     {

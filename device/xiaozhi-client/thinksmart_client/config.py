@@ -46,10 +46,60 @@ DEFAULTS = {
     'brightness': 100,    # the screen's 0-100, set on the page or by voice (no automatic brightness: the user asked)
     # blank this long after the last touch or conversation (device.SCREEN_OFF_MINUTES); off: never
     'screen_off': {'enabled': True, 'minutes': 5},
+    # The low-brightness clock shown instead of a black screen. It follows the room light up to
+    # max_level; 0 means stay at the panel's dim hardware floor. The overlay reads this through
+    # /api/display, while idle-blanker.py owns the backlight.
+    'clock': {
+        'enabled': True,
+        'style': 'flip',
+        'max_level': 18,
+        'show_date': True,
+        'show_weekday': True,
+        'show_lunar': True,
+        'show_seconds': False,
+        'hour24': True,
+        'pixel_shift': True,
+    },
+    # Home-dock visibility only. Static apps.json stays the catalogue/default order and the
+    # services for hidden apps keep running. XiaoZhi and Settings cannot be hidden.
+    'hidden_apps': [],
     'alarm_volume': 70,   # countdowns, alarms and reminders ring at this, whatever the device volume (alarms.py)
     'alarm_tone': 'coffee',   # alarms.TONES
     'bluetooth': True,    # the Bluetooth speaker switch (bt.py): off powers the adapter down
 }
+
+CLOCK_STYLES = ('modern', 'classic', 'flip')
+CLOCK_BOOL_KEYS = ('enabled', 'show_date', 'show_weekday', 'show_lunar', 'show_seconds', 'hour24', 'pixel_shift')
+HIDEABLE_APPS = ('clock', 'music', 'focus', 'messages', 'server', 'tutor')
+
+
+def normalize_clock(setting, changes=None):
+    """A complete, valid clock card setting. Unknown keys are ignored; bad values raise ValueError."""
+    source = setting if isinstance(setting, dict) else {}
+    patch = changes if isinstance(changes, dict) else {}
+    out = {k: DEFAULTS['clock'][k] for k in DEFAULTS['clock']}
+    out.update({k: source[k] for k in out if k in source})
+    out.update({k: patch[k] for k in out if k in patch})
+    for key in CLOCK_BOOL_KEYS:
+        if type(out[key]) is not bool:
+            raise ValueError(f'clock.{key} must be true or false')
+    if out['style'] not in CLOCK_STYLES:
+        raise ValueError(f'未知的时钟样式：{out["style"]!r}')
+    level = out['max_level']
+    if isinstance(level, bool) or not isinstance(level, int) or not 0 <= level <= 60:
+        raise ValueError('常显时钟亮度上限需为 0 到 60 的整数')
+    return out
+
+
+def normalize_hidden_apps(value):
+    if not isinstance(value, list):
+        raise ValueError('hidden_apps must be a list')
+    if any(not isinstance(item, str) for item in value):
+        raise ValueError('应用标识必须是文字')
+    unknown = sorted(set(value) - set(HIDEABLE_APPS))
+    if unknown:
+        raise ValueError(f'不能隐藏这个应用：{unknown[0]}')
+    return [app for app in HIDEABLE_APPS if app in value]
 
 
 def _mac():

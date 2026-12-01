@@ -34,6 +34,7 @@ INTERCOM_FLAG_PATH = Path('/run/user/1000/intercom-call-active')
 USER_BRIGHTNESS_PATH = Path('/run/user/1000/user_brightness')
 LEGACY_USER_BRIGHTNESS_PATH = Path('/tmp/user_brightness')
 HINT_PATH = Path('/run/user/1000/thinksmart-screen.json')
+AOD_FLAG_PATH = Path('/run/user/1000/thinksmart-aod')
 MODE_PATH = Path('/var/lib/thinksmart-monitor/display.json')
 ALS_PATH = Path('/run/user/1000/thinksmart-als.json')
 AUTO_CURVE = ((0.1, 0), (0.3, 40), (0.8, 65), (1.5, 85), (2.0, 100))
@@ -241,6 +242,8 @@ def read_brightness():
 
 
 def screen_is_off() -> bool:
+    if AOD_FLAG_PATH.exists():
+        return True
     brightness = read_brightness()
     if brightness is not None:
         return brightness <= BLANKED_BRIGHTNESS_MAX
@@ -259,6 +262,10 @@ def wake_display(reason: str) -> bool:
     wake_val = read_wake_brightness()
     ok_bl = write_brightness(wake_val)
     if ok_bl:
+        try:
+            AOD_FLAG_PATH.unlink(missing_ok=True)
+        except OSError:
+            pass
         last_wake = now
         last_accel = None
     log(f'wake ({reason}): bl={"ok" if ok_bl else "fail"} ({wake_val}) drm={drm_state()}')

@@ -78,6 +78,7 @@ PORT = 8095
 SHARE = Path(os.environ.get('HOME_SHARE', '/usr/local/share/thinksmart-home'))
 STATE = Path(os.environ.get('STATE_DIRECTORY', '/var/lib/thinksmart-home'))
 CONFIG_PATH = STATE / 'config.json'
+CLIENT_CONFIG_PATH = Path(os.environ.get('CLIENT_CONFIG_PATH', '/home/ubuntu/.config/thinksmart-client/config.json'))
 MSG_PATH = STATE / 'messages.json'
 COUNTDOWN_PATH = STATE / 'countdowns.json'
 HUB_CONFIG = Path('/home/ubuntu/xiaozhi-hub-server/main/xiaozhi-server/data/.config.yaml')
@@ -93,6 +94,31 @@ MAX_MSG_CHARS = 200
 # 2026-11-20 Claude: 机身重力感应（BMA253，走 iio），外层页面每 0.45 秒问一次，判断该横版还是竖版。
 # 按文件找加速度计，不写死 iio:device0；找不到时 30 秒内不再重找。HOME_IIO_DIR 给测试用。
 _ACCEL_CACHE = {'dir': None, 'checked': 0.0, 'seen': False, 'sample': None, 'sample_dir': None, 'sample_at': 0.0}
+
+
+def app_catalog():
+    """Static apps.json plus the client's hidden_apps; never mutate the on-disk catalogue."""
+    try:
+        catalog = json.loads((SHARE / 'apps.json').read_text(encoding='utf-8'))
+        if not isinstance(catalog, dict) or not isinstance(catalog.get('apps'), list):
+            raise ValueError('bad apps.json')
+    except (OSError, ValueError):
+        return None
+    hidden = set()
+    try:
+        info = CLIENT_CONFIG_PATH.lstat()
+        if stat.S_ISREG(info.st_mode) and info.st_size <= 65536:
+            cfg = json.loads(CLIENT_CONFIG_PATH.read_text(encoding='utf-8'))
+            raw = cfg.get('hidden_apps', []) if isinstance(cfg, dict) else []
+            if isinstance(raw, list):
+                allowed = {'clock', 'music', 'focus', 'messages', 'server', 'tutor'}
+                hidden = {x for x in raw if isinstance(x, str) and x in allowed}
+    except (OSError, ValueError):
+        pass
+    for item in catalog['apps']:
+        if isinstance(item, dict) and item.get('id') in hidden:
+            item['hidden'] = True
+    return catalog
 
 
 def _accel_dir():
@@ -5502,7 +5528,14 @@ def make_app(inbox=None, countdowns=None):
     app.on_response_prepare.append(_keepalive_304)
     app.cleanup_ctx.append(lifecycle)
     app.router.add_get('/', static_file('index.html', 'text/html', {'Content-Security-Policy': csp}))
-    app.router.add_get('/apps.json', static_file('apps.json', 'application/json'))
+    async def get_apps(_request):
+        """Static catalogue plus the client's hidden_apps, without copying settings into apps.json."""
+        catalog = app_catalog()
+        if catalog is None:
+            return web.json_response({'apps': []}, status=503)
+        return web.json_response(catalog, headers={'Cache-Control': 'no-store'})
+
+    app.router.add_get('/apps.json', get_apps)
     app.router.add_get('/api/home/state', get_state)
     app.router.add_get('/api/home/config', get_home_config)
     app.router.add_post('/api/home/config', post_home_config)

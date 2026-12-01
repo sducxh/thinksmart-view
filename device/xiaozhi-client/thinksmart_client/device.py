@@ -48,12 +48,13 @@ class Screen:
     for the sleep hours, brightness() for the user's level, blank_after() for the user's
     screen-off. A new seq is activity (wakes the screen); a setting change alone is not."""
 
-    def __init__(self):
+    def __init__(self, clock=None):
         self.held = None
         self.ringing = False         # an alarm rings: on until it stops, whatever the conversation does
         self.dimmed = False
         self.level = 100             # the user's 0-100
         self.idle = 300              # the user's screen-off in seconds, 0: never
+        self.clock = dict(clock or {})
         self._seq = time.time_ns()   # unique across client restarts
 
     def hold(self):
@@ -92,6 +93,13 @@ class Screen:
             self.idle = seconds
             self._write(activity=False)
 
+    def set_clock(self, setting):
+        """Change the idle-clock card without treating it as input/activity."""
+        setting = dict(setting or {})
+        if self.clock != setting:
+            self.clock = setting
+            self._write(activity=False)
+
     def _write(self, activity):
         ext_seq = None
         try:
@@ -110,7 +118,7 @@ class Screen:
             or (HINT_PATH.parent / 'intercom-call-active').exists()
         )
         hint = {'hold': bool(self.held or self.ringing or ext_hold), 'dim': self.dimmed, 'seq': self._seq,
-                'brightness': self.level, 'idle': self.idle}
+                'brightness': self.level, 'idle': self.idle, 'clock': self.clock}
         if not hint['hold'] and self.idle:
             hint['after'] = self.idle   # for a blanker older than "idle": the time after a conversation
         tmp = HINT_PATH.with_name(f'.thinksmart-screen.{os.getpid()}.{time.monotonic_ns()}.tmp')

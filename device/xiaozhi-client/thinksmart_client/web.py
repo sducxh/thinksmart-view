@@ -25,6 +25,7 @@ except Exception:
 
 log = logging.getLogger(__name__)
 WEB = ROOT / 'web'
+AOD_FLAG_PATH = Path(os.environ.get('XDG_RUNTIME_DIR', '/run/user/1000')) / 'thinksmart-aod'
 # changes on every restart (every deploy restarts the client): the page reloads itself when it
 # reconnects to a different run, so the kiosk never keeps running an old app.js
 BUILD = str(int(time.time()))
@@ -281,11 +282,14 @@ def make_app(client: Client, display_ctl=None):
     async def display_state(_request):
         if display is None:
             b = client.brightness()
-            return web.json_response({
+            value = {
                 'auto': False, 'level': b.get('level', 100), 'lux': None,
                 'sensor_ok': False, 'dimmed': bool(b.get('dimmed')), 'screen_off': False, 'screen_on': True,
-            }, headers={'Cache-Control': 'no-store'})
-        return web.json_response(display.snapshot(), headers={'Cache-Control': 'no-store'})
+            }
+        else:
+            value = dict(display.snapshot())
+        value.update({'clock': client.clock, 'aod': AOD_FLAG_PATH.exists()})
+        return web.json_response(value, headers={'Cache-Control': 'no-store'})
 
     async def display_change(request):
         if not _local_origin_ok(request):
@@ -310,6 +314,13 @@ def make_app(client: Client, display_ctl=None):
         except (RuntimeError, OSError) as e:
             return web.json_response({'ok': False, 'error': str(e) or '暂时无法保存屏幕设置'}, status=503)
         return web.json_response({'ok': True, **value}, headers={'Cache-Control': 'no-store'})
+
+    async def display_wake(request):
+        """An overlay touch while AOD is up: the hint sequence is the backlight owner's wake signal."""
+        if not _local_origin_ok(request):
+            return web.json_response({'ok': False, 'error': '仅限本机界面操作'}, status=403)
+        client.screen.poke()
+        return web.json_response({'ok': True}, headers={'Cache-Control': 'no-store'})
 
     async def _fetch_local_json(url: str, host_hdr: str, method: str = 'GET', payload: dict | None = None, timeout_s: float = 3.0):
         try:
@@ -675,6 +686,7 @@ def make_app(client: Client, display_ctl=None):
     app.router.add_get('/api/display', display_state)
     app.router.add_post('/api/display', display_change)
     app.router.add_post('/api/display/preview', display_change)
+    app.router.add_post('/api/display/wake', display_wake)
     app.router.add_get('/api/rich/context', rich_context)
     app.router.add_post('/api/rich/music', rich_music_control)
     app.router.add_post('/api/screen-off', screen_off)
