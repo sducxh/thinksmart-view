@@ -12,6 +12,7 @@ from plugins_func.register import Action, ActionResponse
 from core.handle.sendAudioHandle import send_stt_message, send_tts_message
 from core.utils.util import remove_punctuation_and_length
 from core.providers.tts.dto.dto import TTSMessageDTO, SentenceType
+from core.agent import time_command
 
 TAG = __name__
 
@@ -34,6 +35,11 @@ async def handle_user_intent(conn: "ConnectionHandler", text):
 
     # 检查是否是唤醒词
     if await checkWakeupWords(conn, filtered_text):
+        return True
+
+    # Current clock/date is read from the server directly. This happens before model routing,
+    # intent detection and chat-history injection so stale times in memory cannot anchor it.
+    if await time_command.handle(conn, text):
         return True
 
     if conn.intent_type == "function_call":
